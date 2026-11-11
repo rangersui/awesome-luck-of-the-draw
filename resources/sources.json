@@ -49,7 +49,7 @@
     },
     "weird-awesome": {
       "title": "Weird Web & Awesome Rabbit Holes (奇趣神站盲盒)",
-      "description": "Niche rabbit holes from hundreds of GitHub Awesome lists and Marginalia's weird text-heavy web.",
+      "description": "Niche rabbit holes from hundreds of GitHub Awesome lists, Marginalia's weird web, and Wiby's Web 1.0 index.",
       "sources": [
         {
           "id": "stumbleupon-awesome",
@@ -64,6 +64,13 @@
           "type": "marginalia_random",
           "url": "https://marginalia-search.com/explore/random",
           "homepage": "https://github.com/MarginaliaSearch/MarginaliaSearch"
+        },
+        {
+          "id": "wiby-surprise",
+          "name": "Wiby Classic Web 1.0 Surprise",
+          "type": "wiby_surprise",
+          "url": "https://wiby.me/surprise/",
+          "homepage": "https://wiby.me/"
         }
       ]
     },
@@ -126,6 +133,26 @@
           "type": "feed",
           "url": "https://sspai.com/feed",
           "homepage": "https://sspai.com/"
+        }
+      ]
+    },
+    "wild-domains": {
+      "title": "Global Wild Domain & CA Certificate Roulette (全网野生域名与CA证书轮盘)",
+      "description": "True-random live domains rolled directly from billion-entry Certificate Transparency (RFC 6962) Merkle trees and Tranco's global long-tail domain index, live-filtered against 404s, parked domains, cloud infra, and empty login shells.",
+      "sources": [
+        {
+          "id": "ct-log-roulette",
+          "name": "Certificate Transparency (RFC 6962) CA Log Roulette",
+          "type": "ct_log_roulette",
+          "url": "https://www.gstatic.com/ct/log_list/v3/log_list.json",
+          "homepage": "https://certificate.transparency.dev/"
+        },
+        {
+          "id": "tranco-longtail",
+          "name": "Tranco Global Long-Tail Domain Roulette (#5k–#200k)",
+          "type": "tranco_roulette",
+          "url": "https://tranco-list.eu/api/lists/date/latest",
+          "homepage": "https://tranco-list.eu/"
         }
       ]
     }

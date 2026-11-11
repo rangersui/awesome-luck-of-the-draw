@@ -14,6 +14,7 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
   - [Geek Communities & Open-Source Discovery](#3-geek-communities--open-source-discovery)
   - [Knowledge, Preprints & Indie Comics](#4-knowledge-preprints--indie-comics)
   - [Chinese Indie Web & Communities (中文独立博客与社区)](#5-chinese-indie-web--communities-中文独立博客与社区)
+  - [Global Domain & Certificate Transparency Roulette (全网域名与 CA 证书轮盘)](#6-global-domain--certificate-transparency-roulette-全网域名与-ca-证书轮盘)
 - [Executable Blind-Box Engine & Agent Skill](#executable-blind-box-engine--agent-skill)
   - [Standalone CLI Usage](#standalone-cli-usage)
   - [Install as an Agent Skill (Antigravity & Claude Code)](#install-as-an-agent-skill-antigravity--claude-code)
@@ -67,25 +68,42 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
 - **[中文独立博客列表](https://github.com/timqian/chinese-independent-blogs)** — Community-maintained GitHub Awesome list & OPML of Chinese independent blogs.
 - **[V2EX Open API](https://www.v2ex.com/p/7v9TEc53)** (`hot.json` / `latest.json`) & **[少数派 Sspai RSS](https://sspai.com/feed)** — Direct, login-free feeds for Chinese developer discussions and digital-life essays.
 
+### 6. Global Domain & Certificate Transparency Roulette (全网域名与 CA 证书轮盘)
+*Rolling dice directly across hundreds of millions of registered DNS domains and global HTTPS certificates — paired with multi-stage junk filtering.*
+
+- **[RFC 6962 Certificate Transparency Logs](https://certificate.transparency.dev/)** ([Chrome v3 Log List](https://www.gstatic.com/ct/log_list/v3/log_list.json)) — Append-only cryptographic Merkle trees operated by Google (`Xenon` / `Argon`) and Cloudflare (`Nimbus`), holding billions of live X.509 certificates queryable at random offsets via `/ct/v1/get-sth` & `/ct/v1/get-entries`.
+- **[The Internet Portal](https://github.com/Uden-AI/TheInternetPortal)** — Open-source all-internet random portal built by extracting hundreds of millions of registered domain names directly from **ICANN CZDS (Centralized Zone Data Service)** root DNS zone files.
+- **[CertStream](https://github.com/CaliDog/certstream-server)** ([`certstream-python`](https://github.com/CaliDog/certstream-python), [`certstream-server-go`](https://github.com/d-Rickyy-b/certstream-server-go)) & **[CertPatrol](https://github.com/ToritoIO/CertPatrol)** — Real-time firehose servers and CLIs streaming newly issued SSL/TLS certificates across global Certificate Authorities the moment websites come online.
+- **[Tranco Research Top-Sites List](https://tranco-list.eu/)** ([GitHub](https://github.com/DistriNet/tranco-python-package)) — Manipulation-resistant academic aggregation of active global domains (combining CrUX, Cloudflare Radar, Umbrella, and Majestic); sampling its long tail (`#5,000–#200,000`) skips Big Tech/CDNs while surfacing active indie institutions, regional culture, and niche shops worldwide.
+- **[dcrawl](https://github.com/kgretzky/dcrawl)** — Multi-threaded smart crawler designed specifically to harvest millions of unique live domains across the public web.
+
 ---
 
 ## Executable Blind-Box Engine & Agent Skill
 
-Unlike static `Awesome` lists, this repository ships with a **zero-dependency Python 3.10+ CSPRNG blind-box engine** ([`scripts/draw.py`](./scripts/draw.py)) backed by [`resources/sources.json`](./resources/sources.json) and an Agent Skill manifest ([`SKILL.md`](./SKILL.md)).
+Unlike static `Awesome` lists, this repository ships with a **zero-dependency Python 3.10+ CSPRNG blind-box engine & multi-stage live filter** ([`scripts/draw.py`](./scripts/draw.py)) backed by [`resources/sources.json`](./resources/sources.json) and an Agent Skill manifest ([`SKILL.md`](./SKILL.md)).
+
+### Multi-Stage Anti-Junk & Anti-404 Filter
+Raw domain and old Awesome-list roulette usually suffers from dead links and parked domains. `draw.py` solves this in two stages:
+1. **Stage-1 Domain Hygiene (`is_clean_human_domain`)**: Strips cloud/CDN/serverless noise (`*.aws.dev`, `*.cloudfront.net`, `*.sfdc.net`, `*.workers.dev`), service subdomains (`mail.`, `api.`, `cpanel.`, `autodiscover.`, `vpn.`), high-abuse TLDs (`.cyou`, `.icu`, `.top`, `.xyz`), and DGA consonant hashes.
+2. **Stage-2 Live Content Verification (`probe_and_filter_url`)**: Concurrently probes candidates for `HTTP 200` HTML, extracts real `<title>` and `<meta description>`, requires `>= 300` characters of visible prose, and blocks domain-parking pages (Sedo, Afternic, HugeDomains, GoDaddy), default Nginx/Apache/IIS placeholders, Cloudflare challenge walls, pure login screens, and gambling/adult spam.
 
 ### Standalone CLI Usage
 
 Requires only Python 3.10+ standard library (zero `pip install`):
 
 ```bash
-# Draw 3 true-random picks across all 5 pools
+# Draw 3 true-random picks across all 6 pools
 python scripts/draw.py
 
-# Draw 5 picks (1 from each pool)
-python scripts/draw.py --count 5 --pool all
+# Draw 6 picks (1 from each pool, including wild CA/DNS domains)
+python scripts/draw.py --count 6 --pool all
 
-# Draw only from Small Web human blogs and Weird Awesome sites
-python scripts/draw.py --count 3 --pool small-web,weird-awesome
+# Roll pure global wild domains (Certificate Transparency + Tranco Long-Tail, live-filtered)
+python scripts/draw.py --count 4 --pool wild-domains
+
+# Force live HTTP 200 + anti-parked screening on ALL pools
+python scripts/draw.py --count 4 --pool all --verify
 
 # Output machine-readable JSON for pipelines or custom agents
 python scripts/draw.py --count 3 --json
