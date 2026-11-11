@@ -130,13 +130,14 @@ Clone or link this repository into your global Skills directory so your AI agent
 
 **macOS / Linux:**
 ```bash
-git clone https://github.com/<your-username>/awesome-luck-of-the-draw.git ~/awesome-luck-of-the-draw
+git clone https://github.com/rangersui/awesome-luck-of-the-draw.git ~/awesome-luck-of-the-draw
 ln -s ~/awesome-luck-of-the-draw ~/.gemini/config/skills/luck-of-the-draw
 ln -s ~/awesome-luck-of-the-draw ~/.claude/skills/luck-of-the-draw
 ```
 
 **Windows (PowerShell):**
 ```powershell
+git clone https://github.com/rangersui/awesome-luck-of-the-draw.git "$HOME\awesome-luck-of-the-draw"
 New-Item -ItemType Junction -Path "$HOME\.gemini\config\skills\luck-of-the-draw" -Target "$HOME\awesome-luck-of-the-draw"
 New-Item -ItemType Junction -Path "$HOME\.claude\skills\luck-of-the-draw" -Target "$HOME\awesome-luck-of-the-draw"
 ```

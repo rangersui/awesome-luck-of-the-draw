@@ -9,7 +9,7 @@
     "block_private_targets": true,
     "_allowed_private_cidrs": "Exempt from the non-public IP guard. 198.18.0.0/15 = Clash/Mihomo/Surge/sing-box fake-ip range.",
     "allowed_private_cidrs": ["198.18.0.0/15"],
-    "user_agent": "awesome-luck-of-the-draw/1.2 (+https://github.com/awesome-luck-of-the-draw)",
+    "user_agent": "awesome-luck-of-the-draw/1.2 (+https://github.com/rangersui/awesome-luck-of-the-draw)",
     "browser_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "accept_language": "en-US,en;q=0.9,zh-CN;q=0.8",
     "allowed_status_codes": [200],
