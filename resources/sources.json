@@ -1,0 +1,133 @@
+{
+  "pools": {
+    "small-web": {
+      "title": "Small Web & Indie Human Blogs (今日野生人类博客)",
+      "description": "Ad-free, non-AI, human-authored personal blogs updated today.",
+      "sources": [
+        {
+          "id": "kagi-smallweb",
+          "name": "Kagi Small Web Live Feed",
+          "type": "feed",
+          "url": "https://kagi.com/api/v1/smallweb/feed",
+          "homepage": "https://github.com/kagisearch/smallweb"
+        },
+        {
+          "id": "bearblog-discover",
+          "name": "Bear Blog Discover",
+          "type": "feed",
+          "url": "https://bearblog.dev/discover/feed/",
+          "homepage": "https://bearblog.dev/discover/"
+        }
+      ]
+    },
+    "geek-opensource": {
+      "title": "Geek Communities & Breakout Open Source (极客与开源)",
+      "description": "Tech discussions, Show HN builds, Lobste.rs links, and newly created breakout GitHub repos.",
+      "sources": [
+        {
+          "id": "hacker-news",
+          "name": "Hacker News (Top / New / Show)",
+          "type": "hackernews",
+          "url": "https://hacker-news.firebaseio.com/v0",
+          "homepage": "https://news.ycombinator.com/"
+        },
+        {
+          "id": "lobsters",
+          "name": "Lobste.rs",
+          "type": "feed",
+          "url": "https://lobste.rs/rss",
+          "homepage": "https://lobste.rs/"
+        },
+        {
+          "id": "github-breakout",
+          "name": "GitHub Fresh Breakout Repos (7d)",
+          "type": "github_recent",
+          "url": "https://api.github.com/search/repositories",
+          "homepage": "https://github.com/trending"
+        }
+      ]
+    },
+    "weird-awesome": {
+      "title": "Weird Web & Awesome Rabbit Holes (奇趣神站盲盒)",
+      "description": "Niche rabbit holes from hundreds of GitHub Awesome lists and Marginalia's weird text-heavy web.",
+      "sources": [
+        {
+          "id": "stumbleupon-awesome",
+          "name": "StumbleUponAwesome Curated Lists",
+          "type": "stumbleupon_awesome",
+          "url": "https://api.github.com/repos/basharovV/StumbleUponAwesome/contents/extension/data/urls/awesome",
+          "homepage": "https://github.com/basharovV/StumbleUponAwesome"
+        },
+        {
+          "id": "marginalia-random",
+          "name": "Marginalia Search Random Explore",
+          "type": "marginalia_random",
+          "url": "https://marginalia-search.com/explore/random",
+          "homepage": "https://github.com/MarginaliaSearch/MarginaliaSearch"
+        }
+      ]
+    },
+    "knowledge-papers": {
+      "title": "Knowledge, Papers & Indie Comics (硬核知识与脑洞)",
+      "description": "Random Wikipedia rabbit holes, today's arXiv preprints across disciplines, and human-drawn indie webcomics.",
+      "sources": [
+        {
+          "id": "wikipedia-en",
+          "name": "Wikipedia Random Article (EN)",
+          "type": "wikipedia_random",
+          "url": "https://en.wikipedia.org/api/rest_v1/page/random/summary",
+          "homepage": "https://en.wikipedia.org/"
+        },
+        {
+          "id": "wikipedia-zh",
+          "name": "Wikipedia Random Article (ZH)",
+          "type": "wikipedia_random",
+          "url": "https://zh.wikipedia.org/api/rest_v1/page/random/summary",
+          "homepage": "https://zh.wikipedia.org/"
+        },
+        {
+          "id": "arxiv-today",
+          "name": "arXiv Today's Preprints",
+          "type": "arxiv_random",
+          "url": "https://rss.arxiv.org/rss",
+          "disciplines": ["cs", "math", "physics", "q-bio", "stat", "econ"],
+          "homepage": "https://arxiv.org/"
+        },
+        {
+          "id": "kagi-smallcomic",
+          "name": "Kagi Small Web Indie Comics",
+          "type": "feed",
+          "url": "https://kagi.com/api/v1/smallweb/feed/?comic",
+          "homepage": "https://kagi.com/smallweb?comic"
+        }
+      ]
+    },
+    "cn-community": {
+      "title": "Chinese Tech & Indie Blogs (中文社区与独立博客)",
+      "description": "Login-free Chinese tech discussions, digital lifestyle essays, and independent Chinese bloggers.",
+      "sources": [
+        {
+          "id": "v2ex",
+          "name": "V2EX (Hot & Latest)",
+          "type": "v2ex",
+          "url": "https://www.v2ex.com/api/topics",
+          "homepage": "https://www.v2ex.com/"
+        },
+        {
+          "id": "boyouquan",
+          "name": "博友圈 (Chinese Indie Bloggers Aggregator)",
+          "type": "feed",
+          "url": "https://www.boyouquan.com/feed.xml",
+          "homepage": "https://www.boyouquan.com/"
+        },
+        {
+          "id": "sspai",
+          "name": "少数派 (Sspai)",
+          "type": "feed",
+          "url": "https://sspai.com/feed",
+          "homepage": "https://sspai.com/"
+        }
+      ]
+    }
+  }
+}
