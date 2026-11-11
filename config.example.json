@@ -1,0 +1,17 @@
+{
+  "_comment": "Copy to config.json (or ~/.config/luck-of-the-draw/config.json) to override any setting in resources/config.default.json.",
+  "content_filter": {
+    "min_extracted_chars": 320,
+    "target_language": null
+  },
+  "domain_filter": {
+    "skip_big_tech_top10k": true,
+    "extra_blocked_domains": ["example-spam.com"]
+  },
+  "samplers": {
+    "tranco_roulette": {
+      "rank_min": 10000,
+      "rank_max": 200000
+    }
+  }
+}

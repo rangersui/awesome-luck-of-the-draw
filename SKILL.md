@@ -10,7 +10,7 @@ description: >-
 
 # Luck of the Draw (互联网真·随机盲盒与全网域名轮盘)
 
-Draws serendipitous web content across **6 anti-algorithmic pools** using OS hardware CSPRNG (`secrets.SystemRandom`) + **two-stage live HTTP / anti-parked / anti-404 filtering**, then visits and unpacks each drawn page for the user.
+Draws serendipitous web content across **6 anti-algorithmic pools** using OS hardware CSPRNG (`secrets.SystemRandom`) + a **100% config-driven filtering pipeline** ([config.default.json](./resources/config.default.json)) powered by **`tldextract` (Mozilla Public Suffix List)**, **`MISP/misp-warninglists`**, **`trafilatura`**, and **`httpx`**.
 
 > **Why a script instead of picking yourself?** LLMs exhibit strong probability bias when asked to "pick randomly". Always run [draw.py](./scripts/draw.py) first so pool selection, Merkle-tree/domain offsets, and live quality filtering come from true OS entropy and real HTTP verification.
 

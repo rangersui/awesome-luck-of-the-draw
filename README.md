@@ -15,6 +15,7 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
   - [Knowledge, Preprints & Indie Comics](#4-knowledge-preprints--indie-comics)
   - [Chinese Indie Web & Communities (中文独立博客与社区)](#5-chinese-indie-web--communities-中文独立博客与社区)
   - [Global Domain & Certificate Transparency Roulette (全网域名与 CA 证书轮盘)](#6-global-domain--certificate-transparency-roulette-全网域名与-ca-证书轮盘)
+  - [Domain Hygiene, Blocklists & Content Extraction Stack (成熟抓取与过滤基建)](#7-domain-hygiene-blocklists--content-extraction-stack-成熟抓取与过滤基建)
 - [Executable Blind-Box Engine & Agent Skill](#executable-blind-box-engine--agent-skill)
   - [Standalone CLI Usage](#standalone-cli-usage)
   - [Install as an Agent Skill (Antigravity & Claude Code)](#install-as-an-agent-skill-antigravity--claude-code)
@@ -77,36 +78,43 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
 - **[Tranco Research Top-Sites List](https://tranco-list.eu/)** ([GitHub](https://github.com/DistriNet/tranco-python-package)) — Manipulation-resistant academic aggregation of active global domains (combining CrUX, Cloudflare Radar, Umbrella, and Majestic); sampling its long tail (`#5,000–#200,000`) skips Big Tech/CDNs while surfacing active indie institutions, regional culture, and niche shops worldwide.
 - **[dcrawl](https://github.com/kgretzky/dcrawl)** — Multi-threaded smart crawler designed specifically to harvest millions of unique live domains across the public web.
 
+### 7. Domain Hygiene, Blocklists & Content Extraction Stack (成熟抓取与过滤基建)
+*Battle-tested open-source libraries and threat-intel feeds so we never have to hand-roll domain parsers, parking regexes, or HTML boilerplate strippers.*
+
+- **[Trafilatura](https://github.com/adbar/trafilatura)** — Industry-standard Python web content extractor & boilerplate remover (used across CommonCrawl / RefinedWeb / FineWeb pipelines) that strips navbars, cookie banners, login shells, and empty templates while extracting clean prose, metadata, and language tags.
+- **[tldextract](https://github.com/john-kurkowski/tldextract)** + **[Mozilla Public Suffix List (PSL)](https://publicsuffix.org/)** — Accurately resolves registrable apex domains across 9,000+ global ccTLDs and flags shared multi-tenant cloud/CDN/serverless suffixes (`*.amazonaws.com`, `*.workers.dev`, `*.vercel.app`, `*.pages.dev`, `*.github.io`) via the official `PRIVATE DOMAINS` registry (`include_psl_private_domains=True`).
+- **[MISP Warninglists](https://github.com/MISP/misp-warninglists)** — Community-maintained JSON threat-intel lists covering **domain-parking nameservers & vendors** (`parking-domain-ns`), **45,000+ dynamic DNS suffixes** (`dynamic-dns`), **sinkholes**, and **Top-10k mainstream domains** (`tranco10k`).
+- **[HaGeZi's DNS Blocklists](https://github.com/hagezi/dns-blocklists)** & **[StevenBlack/hosts](https://github.com/StevenBlack/hosts)** — Continuously updated domain blocklists for parked domains, badware hosters, scams, gambling, and adult spam (plug-and-play via `upstream_lists` in config).
+- **[ProjectDiscovery httpx](https://github.com/projectdiscovery/httpx)** & **[Encode HTTPX](https://github.com/encode/httpx)** — Fast HTTP probing, redirect resolution, and streaming response inspection.
+
 ---
 
 ## Executable Blind-Box Engine & Agent Skill
 
-Unlike static `Awesome` lists, this repository ships with a **zero-dependency Python 3.10+ CSPRNG blind-box engine & multi-stage live filter** ([`scripts/draw.py`](./scripts/draw.py)) backed by [`resources/sources.json`](./resources/sources.json) and an Agent Skill manifest ([`SKILL.md`](./SKILL.md)).
-
-### Multi-Stage Anti-Junk & Anti-404 Filter
-Raw domain and old Awesome-list roulette usually suffers from dead links and parked domains. `draw.py` solves this in two stages:
-1. **Stage-1 Domain Hygiene (`is_clean_human_domain`)**: Strips cloud/CDN/serverless noise (`*.aws.dev`, `*.cloudfront.net`, `*.sfdc.net`, `*.workers.dev`), service subdomains (`mail.`, `api.`, `cpanel.`, `autodiscover.`, `vpn.`), high-abuse TLDs (`.cyou`, `.icu`, `.top`, `.xyz`), and DGA consonant hashes.
-2. **Stage-2 Live Content Verification (`probe_and_filter_url`)**: Concurrently probes candidates for `HTTP 200` HTML, extracts real `<title>` and `<meta description>`, requires `>= 300` characters of visible prose, and blocks domain-parking pages (Sedo, Afternic, HugeDomains, GoDaddy), default Nginx/Apache/IIS placeholders, Cloudflare challenge walls, pure login screens, and gambling/adult spam.
+Unlike static `Awesome` lists, this repository ships with a **100% configuration-driven CSPRNG blind-box engine** ([`scripts/draw.py`](./scripts/draw.py)) backed by:
+- [`resources/config.default.json`](./resources/config.default.json) — Default HTTP, Mozilla PSL, MISP upstream blocklist, Trafilatura extraction, and sampler settings (zero hardcoded rules in Python).
+- [`config.example.json`](./config.example.json) — Template for user overrides (`./config.json`, `~/.config/luck-of-the-draw/config.json`, or `--config <file>`).
+- [`resources/sources.json`](./resources/sources.json) — Declarative pool & feed registry.
+- [`SKILL.md`](./SKILL.md) — Agent Skill manifest for Antigravity and Claude Code.
 
 ### Standalone CLI Usage
 
-Requires only Python 3.10+ standard library (zero `pip install`):
+Install the mature filtering stack (`pip install -r requirements.txt` — `draw.py` also degrades gracefully to Python stdlib if run bare):
 
 ```bash
+pip install -r requirements.txt
+
 # Draw 3 true-random picks across all 6 pools
 python scripts/draw.py
 
-# Draw 6 picks (1 from each pool, including wild CA/DNS domains)
-python scripts/draw.py --count 6 --pool all
-
-# Roll pure global wild domains (Certificate Transparency + Tranco Long-Tail, live-filtered)
+# Roll pure global wild domains (CT Logs + Tranco Long-Tail, filtered via PSL + MISP + Trafilatura)
 python scripts/draw.py --count 4 --pool wild-domains
 
-# Force live HTTP 200 + anti-parked screening on ALL pools
-python scripts/draw.py --count 4 --pool all --verify
+# Pass a custom override config (e.g. target_language, stricter min_extracted_chars, extra blocklists)
+python scripts/draw.py --config my-config.json --count 4 --verify
 
-# Output machine-readable JSON for pipelines or custom agents
-python scripts/draw.py --count 3 --json
+# Inspect the effective merged configuration
+python scripts/draw.py --dump-config
 
 # List all configured pools and live sources
 python scripts/draw.py --list-pools

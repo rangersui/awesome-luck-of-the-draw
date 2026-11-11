@@ -1,0 +1,155 @@
+{
+  "http": {
+    "timeout_sec": 10.0,
+    "verify_timeout_sec": 6.0,
+    "max_concurrency": 8,
+    "max_response_bytes": 160000,
+    "follow_redirects": true,
+    "user_agent": "awesome-luck-of-the-draw/1.2 (+https://github.com/awesome-luck-of-the-draw)",
+    "browser_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "accept_language": "en-US,en;q=0.9,zh-CN;q=0.8",
+    "allowed_status_codes": [200],
+    "allowed_content_types": ["text/html", "application/xhtml+xml"]
+  },
+  "cache": {
+    "dir_name": "luck-of-the-draw-cache",
+    "ttl_sec": 86400
+  },
+  "domain_filter": {
+    "use_public_suffix_list": true,
+    "reject_psl_private_domains": true,
+    "skip_big_tech_top10k": true,
+    "allowed_subdomains": ["", "www"],
+    "min_label_length": 4,
+    "max_label_length": 28,
+    "max_digits_in_label": 2,
+    "vowel_ratio_min": 0.2,
+    "vowel_ratio_max": 0.85,
+    "max_consecutive_consonants": 4,
+    "reject_punycode": true,
+    "blocked_tlds": [
+      "cyou", "icu", "buzz", "loan", "click", "work", "gq", "cf", "tk", "ml", "ga",
+      "men", "date", "bid", "stream", "download", "win", "vip", "xin", "top", "xyz",
+      "sbs", "cfd", "rest", "quest", "cam", "adult", "xxx", "porn", "sex", "casino", "bet"
+    ],
+    "extra_blocked_domains": [],
+    "extra_blocked_suffixes": [".aws.dev", ".sfdc.net", ".cprapid.com", ".plesk.page"],
+    "upstream_lists": [
+      {
+        "id": "misp-parking-domain-ns",
+        "enabled": true,
+        "format": "misp_json",
+        "role": "parking_marker",
+        "url": "https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/parking-domain-ns/list.json",
+        "description": "MISP official list of 120+ domain-parking nameservers and parking vendors"
+      },
+      {
+        "id": "misp-dynamic-dns",
+        "enabled": true,
+        "format": "misp_json",
+        "role": "blocked_suffix",
+        "url": "https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/dynamic-dns/list.json",
+        "description": "MISP official list of 45,000+ dynamic DNS & ephemeral host suffixes"
+      },
+      {
+        "id": "misp-sinkholes",
+        "enabled": true,
+        "format": "misp_json",
+        "role": "blocked_domain",
+        "url": "https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/sinkholes/list.json",
+        "description": "MISP known security sinkhole domains"
+      },
+      {
+        "id": "misp-tranco10k",
+        "enabled": true,
+        "format": "misp_json",
+        "role": "big_tech_top10k",
+        "url": "https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/tranco10k/list.json",
+        "description": "Top 10,000 global domains so wild roulette skips mainstream giants/CDNs"
+      },
+      {
+        "id": "hagezi-gambling-domains",
+        "enabled": false,
+        "format": "domains_txt",
+        "role": "blocked_domain",
+        "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/gambling.mini.txt",
+        "description": "Optional HaGeZi gambling mini blocklist (enable in user config.json if desired)"
+      }
+    ]
+  },
+  "content_filter": {
+    "extractor": "trafilatura",
+    "favor_precision": true,
+    "include_comments": false,
+    "include_tables": false,
+    "target_language": null,
+    "min_extracted_chars": 260,
+    "summary_max_chars": 240,
+    "title_max_chars": 180,
+    "check_parking_markers_in_html": true,
+    "blocked_exact_titles": [
+      "sign in", "log in", "login", "authentication required",
+      "403 forbidden", "404 not found", "page not found", "access denied",
+      "just a moment...", "redirecting...", "untitled", "index of /"
+    ],
+    "blocked_content_phrases": [
+      "domain is for sale",
+      "buy this domain",
+      "inquire about this domain",
+      "parked free, courtesy of",
+      "website is coming soon",
+      "under construction",
+      "future home of something",
+      "attention required! | cloudflare",
+      "enable javascript and cookies to continue",
+      "slot gacor",
+      "togel online"
+    ]
+  },
+  "samplers": {
+    "auto_verify_types": [
+      "stumbleupon_awesome",
+      "marginalia_random",
+      "wiby_surprise",
+      "ct_log_roulette",
+      "tranco_roulette"
+    ],
+    "hackernews": {
+      "buckets": ["topstories", "topstories", "showstories", "newstories"],
+      "max_rank_default": 80,
+      "max_rank_new": 100
+    },
+    "github_recent": {
+      "days_back": 7,
+      "min_stars": 15,
+      "per_page": 50,
+      "max_page": 2
+    },
+    "arxiv": {
+      "default_disciplines": ["cs", "math", "physics", "q-bio", "stat", "econ"],
+      "fallback_max_start": 60
+    },
+    "marginalia": {
+      "excluded_hosts": [
+        "marginalia-search.com",
+        "marginalia.nu",
+        "github.com/MarginaliaSearch",
+        "patreon.com"
+      ]
+    },
+    "ct_log_roulette": {
+      "preferred_log_substrings": ["ct.googleapis.com/logs/", "ct.cloudflare.com/logs/"],
+      "min_tree_size": 1000000,
+      "recent_window_leaves": 200000000,
+      "slices_per_draw": 4,
+      "entries_per_slice": 32,
+      "probe_batch_size": 16
+    },
+    "tranco_roulette": {
+      "download_limit": 200000,
+      "rank_min": 5000,
+      "rank_max": 200000,
+      "probe_batch_size": 16
+    }
+  }
+}
