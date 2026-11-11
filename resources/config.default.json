@@ -69,11 +69,11 @@
       },
       {
         "id": "hagezi-gambling-domains",
-        "enabled": false,
+        "enabled": true,
         "format": "domains_txt",
         "role": "blocked_domain",
         "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/gambling.mini.txt",
-        "description": "Optional HaGeZi gambling mini blocklist (enable in user config.json if desired)"
+        "description": "HaGeZi gambling mini blocklist"
       }
     ]
   },
@@ -102,6 +102,11 @@
       "future home of something",
       "attention required! | cloudflare",
       "enable javascript and cookies to continue",
+      "start your online journey",
+      "launch your business with wordpress",
+      "online casino",
+      "free spins",
+      "sports betting",
       "slot gacor",
       "togel online"
     ]
