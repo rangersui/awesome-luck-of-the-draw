@@ -1,6 +1,6 @@
 # Awesome Luck of the Draw 🎲 [![Awesome](https://awesome.re/badge.svg)](https://awesome.re)
 
-> A curated **Awesome list** of anti-algorithmic, serendipitous web discovery engines — **plus an executable AI Agent Skill** (`SKILL.md` + zero-dependency CSPRNG sampler) that turns the entire list into a live internet blind-box machine for **Antigravity** and **Claude Code**.
+> A curated **Awesome list** of anti-algorithmic, serendipitous web discovery engines — **plus an executable AI Agent Skill** (`SKILL.md` + CSPRNG sampler with optional `httpx`/`tldextract`/`trafilatura` stack and pure-stdlib fallback) that turns the entire list into a live internet blind-box machine for **Antigravity** and **Claude Code**.
 
 Modern feeds trap you inside engagement-optimized filter bubbles, and asking an LLM to *"pick something random"* falls prey to token probability bias. **Awesome Luck of the Draw** combines **human-curated Small Web directories** with **OS hardware entropy (`secrets.SystemRandom`)** and stealth browser reading so you (or your AI agent) can genuinely stumble across weird, insightful, freshly published corners of the internet every day.
 
@@ -119,6 +119,10 @@ python scripts/draw.py --dump-config
 # List all configured pools and live sources
 python scripts/draw.py --list-pools
 ```
+
+- **GitHub rate limits**: the GitHub search API allows only ~10 anonymous requests/min. Export `GITHUB_TOKEN` (or `GH_TOKEN`) to raise it. The token is sent only to `api.github.com`.
+- **Fairness**: every verified candidate in a batch gets the same time budget, and the pick is uniform among all that pass (response speed has no effect). StumbleUponAwesome topic files are weighted by size, so each curated site has roughly equal odds.
+- **Network safety**: random domains (and every redirect hop) that resolve to loopback, private, link-local or other non-public IPs are skipped before any request is made.
 
 ### Install as an Agent Skill (Antigravity & Claude Code)
 

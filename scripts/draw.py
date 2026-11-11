@@ -21,9 +21,12 @@ import concurrent.futures
 import copy
 import datetime as dt
 import html
+import ipaddress
 import json
+import os
 import re
 import secrets
+import socket
 import sys
 import tempfile
 import threading
@@ -99,6 +102,136 @@ def cache_dir(cfg: dict[str, Any]) -> Path:
 # ---------------------------------------------------------------------------
 
 
+class UnsafeTargetError(Exception):
+    """Raised when a URL (or a redirect hop) points at a non-public IP address."""
+
+
+_NET_CACHE: dict[tuple[str, ...], tuple[Any, ...]] = {}
+
+
+def _allowed_nets(cfg: dict[str, Any] | None) -> tuple[Any, ...]:
+    """CIDRs exempt from the non-public check (config: http.allowed_private_cidrs).
+
+    Default exempts 198.18.0.0/15 (RFC 2544): Clash / Mihomo / Surge / sing-box TUN `fake-ip`
+    mode answers every DNS query from this range. Python reports it as non-global, which
+    would otherwise make every draw fail behind such a proxy.
+    """
+    cidrs = tuple((cfg or {}).get("http", {}).get("allowed_private_cidrs", ["198.18.0.0/15"]))
+    if cidrs not in _NET_CACHE:
+        _NET_CACHE[cidrs] = tuple(ipaddress.ip_network(c, strict=False) for c in cidrs)
+    return _NET_CACHE[cidrs]
+
+
+def ip_is_allowed(raw_ip: str, cfg: dict[str, Any] | None = None) -> bool:
+    try:
+        ip = ipaddress.ip_address(raw_ip.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if any(ip.version == n.version and ip in n for n in _allowed_nets(cfg)):
+        return True
+    return ip.is_global and not ip.is_multicast
+
+
+def resolve_allowed_ip(host: str, cfg: dict[str, Any] | None = None) -> str:
+    """Resolves `host` once and returns the first allowed address (raises UnsafeTargetError if none).
+
+    Random CT-log / Tranco domains can resolve to 127.0.0.1, RFC 1918 ranges, link-local
+    cloud metadata (169.254.169.254), etc. Fetching those would probe the user's own network.
+    """
+    host = (host or "").strip("[]")
+    if not host:
+        raise UnsafeTargetError("Empty host")
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, OSError) as exc:
+        raise UnsafeTargetError(f"Cannot resolve {host}: {exc}") from exc
+    for info in infos:
+        addr = str(info[4][0])
+        if ip_is_allowed(addr, cfg):
+            return addr
+    raise UnsafeTargetError(f"Refusing non-public target: {host}")
+
+
+def host_is_public(host: str, cfg: dict[str, Any] | None = None) -> bool:
+    try:
+        resolve_allowed_ip(host, cfg)
+        return True
+    except UnsafeTargetError:
+        return False
+
+
+def assert_public_url(url: str, cfg: dict[str, Any] | None = None) -> str:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise UnsafeTargetError(f"Unsupported scheme: {url}")
+    return resolve_allowed_ip(parts.hostname or "", cfg)
+
+
+def github_auth_headers(url: str) -> dict[str, str]:
+    """Adds GITHUB_TOKEN / GH_TOKEN only for api.github.com (raises the 10 req/min anonymous search limit)."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if host == "api.github.com" and token:
+        return {"Authorization": f"Bearer {token}", "X-GitHub-Api-Version": "2022-11-28"}
+    return {}
+
+
+def is_proxied(url: str, *, env_only: bool) -> bool:
+    """Whether this request will go through an HTTP/SOCKS proxy.
+
+    Mirrors each client's own rules: httpx (`trust_env`) reads only HTTP(S)_PROXY / ALL_PROXY /
+    NO_PROXY env vars (`env_only=True`); urllib also reads the Windows / macOS system proxy settings.
+    """
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    proxies = urllib.request.getproxies_environment() if env_only else urllib.request.getproxies()
+    if not (proxies.get(parts.scheme) or proxies.get("all")):
+        return False
+    try:
+        bypass = urllib.request.proxy_bypass_environment(host, proxies) if env_only else urllib.request.proxy_bypass(host)
+    except Exception:
+        bypass = False
+    return not bypass
+
+
+def check_proxied_target(url: str, cfg: dict[str, Any]) -> None:
+    """Best-effort guard when a proxy (not us) will resolve and connect.
+
+    We can't pin an IP here: pinning would send `CONNECT <ip>:443`, bypassing the proxy's remote
+    DNS and domain-based routing rules (and in regions with DNS poisoning, the local answer may
+    be bogus or missing altogether). So a local resolution failure is allowed through (the proxy
+    resolves it), but if the local answer is *only* non-public addresses, it's still refused.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise UnsafeTargetError(f"Unsupported scheme: {url}")
+    host = (parts.hostname or "").strip("[]")
+    try:
+        addrs = [str(i[4][0]) for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
+    except (socket.gaierror, UnicodeError, OSError):
+        return
+    if addrs and not any(ip_is_allowed(a, cfg) for a in addrs):
+        raise UnsafeTargetError(f"Refusing non-public target: {url}")
+
+
+def _guard_stdlib_url(url: str, cfg: dict[str, Any]) -> None:
+    if is_proxied(url, env_only=False):
+        check_proxied_target(url, cfg)
+    else:
+        assert_public_url(url, cfg)
+
+
+def _guarded_redirect_handler(cfg: dict[str, Any]) -> urllib.request.HTTPRedirectHandler:
+    class _Handler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+            _guard_stdlib_url(newurl, cfg)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return _Handler()
+
+
 def http_fetch_bytes(
     url: str,
     cfg: dict[str, Any],
@@ -107,40 +240,78 @@ def http_fetch_bytes(
     accept: str = "*/*",
     browser_ua: bool = False,
     max_bytes: int | None = None,
+    guard_private: bool = False,
 ) -> tuple[int, str, str, bytes]:
-    """Returns (status_code, final_url, content_type, body_bytes)."""
+    """Returns (status_code, final_url, content_type, body_bytes).
+
+    With `guard_private=True` (and config `http.block_private_targets`):
+    - Direct hops: resolved exactly once, checked, and the connection is pinned to that IP (TLS
+      still verified against the real hostname via SNI). No DNS-rebinding window, no double lookup.
+    - Proxied hops (HTTP(S)_PROXY / ALL_PROXY): sent by hostname so the proxy keeps its remote DNS
+      and rule-based routing; only a best-effort local check applies (see `check_proxied_target`).
+    TUN / fake-ip mode isn't a "proxy" here: it's handled via `http.allowed_private_cidrs`.
+    """
     hcfg = cfg["http"]
     tout = timeout if timeout is not None else float(hcfg["timeout_sec"])
-    headers = {
+    wall_limit = tout * 2  # httpx timeouts are per-operation; also bound total wall time per hop
+    base_headers = {
         "User-Agent": hcfg["browser_user_agent"] if browser_ua else hcfg["user_agent"],
         "Accept": accept,
         "Accept-Language": hcfg["accept_language"],
     }
     cap = max_bytes or int(hcfg["max_response_bytes"])
+    follow = bool(hcfg["follow_redirects"])
+    max_hops = int(hcfg.get("max_redirects", 8))
+    guard = guard_private and bool(hcfg.get("block_private_targets", True))
 
     if httpx is not None:
-        with httpx.Client(
-            follow_redirects=bool(hcfg["follow_redirects"]),
-            timeout=tout,
-            headers=headers,
-        ) as client:
-            with client.stream("GET", url) as resp:
-                chunks: list[bytes] = []
-                total = 0
-                for chunk in resp.iter_bytes():
-                    chunks.append(chunk)
-                    total += len(chunk)
-                    if total >= cap:
-                        break
-                return (
-                    resp.status_code,
-                    str(resp.url),
-                    resp.headers.get("content-type", ""),
-                    b"".join(chunks),
-                )
+        current = url
+        for _ in range(max_hops + 1):
+            target = httpx.URL(current)
+            if target.scheme not in ("http", "https"):
+                raise UnsafeTargetError(f"Unsupported scheme: {current}")
+            headers = {**base_headers, **github_auth_headers(current)}
+            extensions: dict[str, Any] = {}
+            pinned = False
+            if guard and is_proxied(current, env_only=True):
+                check_proxied_target(current, cfg)
+            elif guard:
+                pinned = True
+                pinned_ip = resolve_allowed_ip(target.host, cfg)
+                headers["Host"] = target.netloc.decode("ascii")
+                if target.scheme == "https":
+                    extensions["sni_hostname"] = target.host
+                target = target.copy_with(host=pinned_ip)
+            started = time.monotonic()
+            # Fresh client per hop: pooled connections are keyed by IP, so reuse could carry one
+            # hostname's TLS session over to a different hostname behind the same IP.
+            # A pinned hop was already judged "direct" (NO_PROXY match by hostname); disable env proxies so
+            # httpx doesn't re-match NO_PROXY against the IP literal and send it via the proxy anyway.
+            with httpx.Client(follow_redirects=False, timeout=tout, trust_env=not pinned) as client:
+                with client.stream("GET", target, headers=headers, extensions=extensions) as resp:
+                    location = resp.headers.get("location")
+                    if follow and resp.is_redirect and location:
+                        current = urllib.parse.urljoin(current, location)
+                        continue
+                    chunks: list[bytes] = []
+                    total = 0
+                    for chunk in resp.iter_bytes():
+                        chunks.append(chunk)
+                        total += len(chunk)
+                        if total >= cap:
+                            break
+                        if time.monotonic() - started > wall_limit:
+                            raise TimeoutError(f"Body read exceeded {wall_limit:.0f}s: {current}")
+                    return (resp.status_code, current, resp.headers.get("content-type", ""), b"".join(chunks))
+        raise RuntimeError(f"Too many redirects: {url}")
 
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=tout) as resp:
+    # stdlib fallback: check-then-connect (no IP pinning available in urllib).
+    if guard:
+        _guard_stdlib_url(url, cfg)
+    handlers = [_guarded_redirect_handler(cfg)] if guard else []
+    opener = urllib.request.build_opener(*handlers)
+    req = urllib.request.Request(url, headers={**base_headers, **github_auth_headers(url)})
+    with opener.open(req, timeout=tout) as resp:
         return (
             resp.status,
             resp.url,
@@ -304,6 +475,20 @@ class FilterEngine:
 
         return True
 
+    def registrable_domain(self, host: str) -> str:
+        """eTLD+1 via Mozilla PSL (ICANN section), e.g. ww25.sedoparking.com -> sedoparking.com."""
+        host = host.lower().strip(".")
+        if tldextract is not None:
+            if not hasattr(self, "_psl_icann"):
+                self._psl_icann = tldextract.TLDExtract(
+                    include_psl_private_domains=False, cache_dir=str(self._cdir / "tldextract")
+                )
+            ext = self._psl_icann(host)
+            if ext.domain and ext.suffix:
+                return f"{ext.domain}.{ext.suffix}"
+        parts = host.split(".")
+        return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
     def verify_and_extract(self, url: str, *, min_chars_override: int | None = None) -> dict[str, Any] | None:
         """Fetches `url`, checks MISP parking markers, and extracts clean main content via Trafilatura."""
         self.ensure_upstream_lists()
@@ -318,6 +503,7 @@ class FilterEngine:
                 timeout=float(hcfg.get("verify_timeout_sec", 6.0)),
                 accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
                 browser_ua=True,
+                guard_private=True,
             )
         except Exception:
             return None
@@ -330,18 +516,17 @@ class FilterEngine:
 
         final_host = (urllib.parse.urlparse(final_url).hostname or "").lower()
         if final_host:
-            host_apex = final_host[4:] if final_host.startswith("www.") else final_host
-            if host_apex in self.parking_markers or host_apex in self.blocked_domains:
+            # Check both the exact host and its PSL registrable domain, so parked-domain landers
+            # like ww25.sedoparking.com / lander.bodis.com match list entries sedoparking.com / bodis.com.
+            names = {final_host.removeprefix("www."), self.registrable_domain(final_host)}
+            if names & (self.parking_markers | self.blocked_domains):
                 return None
-            if self.dcfg.get("skip_big_tech_top10k", True) and host_apex in self.big_tech_top10k:
+            if self.dcfg.get("skip_big_tech_top10k", True) and names & self.big_tech_top10k:
+                return None
+            if self.blocked_suffixes and any(n.endswith(self.blocked_suffixes) for n in names):
                 return None
 
-        charset_m = re.search(rb"charset=([a-zA-Z0-9_-]+)", raw_bytes[:2048], re.I)
-        enc = charset_m.group(1).decode("ascii", "ignore") if charset_m else "utf-8"
-        try:
-            page_html = raw_bytes.decode(enc, errors="replace")
-        except LookupError:
-            page_html = raw_bytes.decode("utf-8", errors="replace")
+        page_html = decode_html(raw_bytes, ctype)
 
         head_lower = page_html[:20_000].lower()
         if self.ccfg.get("check_parking_markers_in_html", True) and self.parking_markers:
@@ -380,6 +565,7 @@ class FilterEngine:
             summary = clean_text(meta.get("description") or text, sum_cap)
             return {
                 "url": final_url,
+                "requested_url": url,
                 "title": title,
                 "summary": summary,
                 "language": meta.get("language"),
@@ -397,26 +583,65 @@ class FilterEngine:
             return None
         return {
             "url": final_url,
+            "requested_url": url,
             "title": title,
             "summary": clean_text(visible, sum_cap),
             "verified": True,
         }
 
     def first_verified_batch(self, urls: list[str], *, min_chars_override: int | None = None) -> dict[str, Any] | None:
+        """Order-preserving rejection sampling: probe concurrently, accept the first pass *by list index*.
+
+        The list is CSPRNG-shuffled, so "first passing candidate in shuffled order" is uniformly
+        distributed over all candidates that would pass. That's the same distribution as verifying
+        everything and picking at random, and response speed has no influence: if u_1 is slow but
+        passes, we wait for it even if u_2 answered instantly. We also stop as soon as the answer
+        is decided, instead of waiting for dead IPs to time out.
+
+        Workers are daemon threads, so a hung DNS lookup (getaddrinfo has no timeout) never
+        blocks interpreter exit the way ThreadPoolExecutor's atexit join would.
+        """
         if not urls:
             return None
-        workers = min(len(urls), int(self.cfg["http"].get("max_concurrency", 8)))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = [ex.submit(self.verify_and_extract, u, min_chars_override=min_chars_override) for u in urls]
-            hits: list[dict[str, Any]] = []
-            for fut in concurrent.futures.as_completed(futs):
-                res = fut.result()
-                if res:
-                    hits.append(res)
-                    if len(hits) >= 2:
-                        break
-            if hits:
-                return RNG.choice(hits)
+        order = list(urls)
+        RNG.shuffle(order)  # defensive: callers already shuffle, but correctness must not depend on it
+
+        hcfg = self.cfg["http"]
+        workers = min(len(order), int(hcfg.get("max_concurrency", 8)))
+        rounds = -(-len(order) // workers)
+        deadline = time.monotonic() + float(hcfg.get("verify_timeout_sec", 6.0)) * 2 * rounds + 2.0
+
+        results: list[dict[str, Any] | None] = [None] * len(order)
+        done = [threading.Event() for _ in order]
+        stop = threading.Event()
+        next_idx = iter(range(len(order)))
+        idx_lock = threading.Lock()
+
+        def worker() -> None:
+            while not stop.is_set():
+                with idx_lock:
+                    i = next(next_idx, None)
+                if i is None:
+                    return
+                try:
+                    results[i] = self.verify_and_extract(order[i], min_chars_override=min_chars_override)
+                except Exception:
+                    results[i] = None
+                finally:
+                    done[i].set()
+
+        for _ in range(workers):
+            threading.Thread(target=worker, daemon=True).start()
+
+        try:
+            for i in range(len(order)):
+                # Same shared deadline for every candidate; a candidate not finished by then counts as failed.
+                if not done[i].wait(timeout=max(0.0, deadline - time.monotonic())):
+                    continue
+                if results[i]:
+                    return results[i]
+        finally:
+            stop.set()  # idle workers stop picking up new candidates
         return None
 
 
@@ -434,6 +659,28 @@ def clean_text(raw: str | None, max_len: int = 240) -> str:
     if len(compact) > max_len:
         return compact[: max_len - 1].rstrip() + "…"
     return compact
+
+
+def decode_html(raw_bytes: bytes, content_type: str) -> str:
+    """Charset priority: HTTP Content-Type header > BOM > <meta charset> in first 4 KB > UTF-8."""
+    candidates: list[str] = []
+    hdr_m = re.search(r"charset=[\"']?([a-zA-Z0-9_.:-]+)", content_type or "", re.I)
+    if hdr_m:
+        candidates.append(hdr_m.group(1))
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        candidates.append("utf-8-sig")
+    elif raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        candidates.append("utf-16")
+    meta_m = re.search(rb"<meta[^>]+charset=[\"']?([a-zA-Z0-9_.:-]+)", raw_bytes[:4096], re.I)
+    if meta_m:
+        candidates.append(meta_m.group(1).decode("ascii", "ignore"))
+    candidates.append("utf-8")
+    for enc in candidates:
+        try:
+            return raw_bytes.decode(enc, errors="replace")
+        except LookupError:
+            continue
+    return raw_bytes.decode("utf-8", errors="replace")
 
 
 def local_tag(tag: str) -> str:
@@ -491,6 +738,8 @@ def draw_from_feed(source: dict[str, Any], engine: FilterEngine, verify: bool) -
                 continue
             pick["url"] = live["url"]
             pick["verified"] = True
+            if not pick.get("title") or pick["title"] == pick.get("url"):
+                pick["title"] = live["title"]
         return {"source_id": source["id"], "source_name": source["name"], **pick}
     raise RuntimeError(f"No live verified entries in feed: {source['url']}")
 
@@ -558,8 +807,11 @@ def draw_from_stumbleupon_awesome(source: dict[str, Any], engine: FilterEngine, 
     if not txt_files:
         raise RuntimeError("No StumbleUponAwesome topic lists found")
 
+    # Fairness: weight each topic file by its byte size (≈ number of URLs it holds), so every
+    # curated site has roughly equal odds. Uniform-by-file made sites in tiny lists far likelier.
+    weights = [int(f.get("size", 0)) for f in txt_files]
     for _ in range(4):
-        chosen_file = RNG.choice(txt_files)
+        chosen_file = RNG.choices(txt_files, weights=weights, k=1)[0]
         topic = chosen_file["name"].removesuffix(".txt")
         raw_txt = http_get(chosen_file["download_url"], engine.cfg).decode("utf-8", errors="replace")
         rows = [line.strip() for line in raw_txt.splitlines() if line.strip().startswith("http")]
@@ -813,9 +1065,9 @@ def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool)
     if not hit:
         raise RuntimeError("Tranco sampled domains did not pass Trafilatura filter")
 
-    host = (urllib.parse.urlparse(hit["url"]).hostname or "").lower()
-    host_apex = host[4:] if host.startswith("www.") else host
-    matched_rank = next((rk for dom, rk in rank_by_dom.items() if dom in host_apex or host_apex in dom), None)
+    # Exact lookup by the URL we actually probed (pre-redirect), not substring-matching the final host.
+    probed_host = (urllib.parse.urlparse(hit.get("requested_url", hit["url"])).hostname or "").lower()
+    matched_rank = rank_by_dom.get(probed_host)
     rank_tag = f"Tranco #{matched_rank:,}" if matched_rank else "Tranco Long-Tail"
 
     return {
