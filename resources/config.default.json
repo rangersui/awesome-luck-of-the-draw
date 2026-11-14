@@ -16,26 +16,30 @@
     "allowed_content_types": ["text/html", "application/xhtml+xml"]
   },
   "cache": {
+    "_dir": "Cache lives in the per-user cache dir (%LOCALAPPDATA% or ~/.cache) under dir_name. Set \"dir\" to an absolute path to override.",
     "dir_name": "luck-of-the-draw-cache",
     "ttl_sec": 86400
   },
   "domain_filter": {
+    "_principle": "By default the script only requires a registrable name under a public suffix. Everything below is OPT-IN: lists produce hints for the agent instead of rejections, and no TLD / subdomain / length / spelling rule is active. The script gates on safety, reachability and HTTP status; what a site is worth is the reader's call.",
     "use_public_suffix_list": true,
-    "reject_psl_private_domains": true,
-    "skip_big_tech_top10k": true,
-    "allowed_subdomains": ["", "www"],
-    "min_label_length": 4,
-    "max_label_length": 28,
-    "max_digits_in_label": 2,
-    "vowel_ratio_min": 0.2,
-    "vowel_ratio_max": 0.85,
-    "max_consecutive_consonants": 4,
-    "reject_punycode": true,
-    "blocked_tlds": [
-      "cyou", "icu", "buzz", "loan", "click", "work", "gq", "cf", "tk", "ml", "ga",
-      "men", "date", "bid", "stream", "download", "win", "vip", "xin", "top", "xyz",
-      "sbs", "cfd", "rest", "quest", "cam", "adult", "xxx", "porn", "sex", "casino", "bet"
-    ],
+    "_list_mode": "hint = a match on the upstream lists (parking, sinkhole/gambling, dynamic DNS, top-10k) is reported in the pick's screening notes. reject = matching domains are dropped.",
+    "list_mode": "hint",
+    "skip_big_tech_top10k": false,
+    "reject_psl_private_domains": false,
+    "_allowed_subdomains": "null = any hostname. Use [\"\", \"www\"] to probe only apex / www names.",
+    "allowed_subdomains": null,
+    "min_label_length": 1,
+    "max_label_length": 63,
+    "_name_heuristics": "Spelling-based gibberish checks (digits / vowel ratio / consonant runs) are OFF (0). Set e.g. 15 to apply them to labels at least that long. IDN (xn--) labels are never judged by spelling.",
+    "name_heuristics_min_length": 0,
+    "max_digits_in_label": 4,
+    "vowel_ratio_min": 0.15,
+    "vowel_ratio_max": 0.9,
+    "max_consecutive_consonants": 6,
+    "reject_punycode": false,
+    "_blocked_tlds": "Empty by default. Add TLDs here (e.g. [\"xxx\", \"porn\", \"bet\"]) to skip them before probing.",
+    "blocked_tlds": [],
     "extra_blocked_domains": [],
     "extra_blocked_suffixes": [".aws.dev", ".sfdc.net", ".cprapid.com", ".plesk.page"],
     "upstream_lists": [
@@ -76,7 +80,7 @@
         "enabled": true,
         "format": "domains_txt",
         "role": "blocked_domain",
-        "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/gambling.mini.txt",
+        "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.mini-onlydomains.txt",
         "description": "HaGeZi gambling mini blocklist"
       }
     ]
@@ -87,9 +91,13 @@
     "include_comments": false,
     "include_tables": false,
     "target_language": null,
-    "min_extracted_chars": 260,
+    "_min_extracted_chars": "0 = never reject a live page for having little extractable text (it gets a hint instead, below thin_text_hint_chars). Text length is a poor gate: real institutions' navigation homepages extract to nothing while SEO landing pages extract to paragraphs.",
+    "min_extracted_chars": 0,
+    "thin_text_hint_chars": 200,
     "summary_max_chars": 240,
     "title_max_chars": 180,
+    "_phrase_mode": "hint = pages matching blocked_content_phrases, parking markers or blocked_exact_titles still pass, and the match is reported in the pick's screening notes. reject = drop such pages.",
+    "phrase_mode": "hint",
     "check_parking_markers_in_html": true,
     "blocked_exact_titles": [
       "sign in", "log in", "login", "authentication required",

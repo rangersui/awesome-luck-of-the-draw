@@ -1,11 +1,15 @@
 {
-  "_comment": "Copy to config.json (or ~/.config/luck-of-the-draw/config.json) to override any setting in resources/config.default.json.",
+  "_comment": "Copy to config.json (or ~/.config/luck-of-the-draw/config.json) to override any setting in resources/config.default.json. The defaults filter almost nothing; this example opts back in to a stricter wild-domains pool.",
   "content_filter": {
-    "min_extracted_chars": 320,
+    "min_extracted_chars": 260,
+    "phrase_mode": "reject",
     "target_language": null
   },
   "domain_filter": {
+    "list_mode": "reject",
     "skip_big_tech_top10k": true,
+    "allowed_subdomains": ["", "www"],
+    "blocked_tlds": ["xxx", "porn", "adult", "sex", "casino", "bet"],
     "extra_blocked_domains": ["example-spam.com"]
   },
   "samplers": {

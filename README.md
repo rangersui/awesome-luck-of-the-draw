@@ -70,7 +70,7 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
 - **[V2EX Open API](https://www.v2ex.com/p/7v9TEc53)** (`hot.json` / `latest.json`) & **[少数派 Sspai RSS](https://sspai.com/feed)** — Direct, login-free feeds for Chinese developer discussions and digital-life essays.
 
 ### 6. Global Domain & Certificate Transparency Roulette (全网域名与 CA 证书轮盘)
-*Rolling dice directly across hundreds of millions of registered DNS domains and global HTTPS certificates — paired with multi-stage junk filtering.*
+*Rolling dice directly across hundreds of millions of registered DNS domains and global HTTPS certificates — checked only for being live, and handed to the reader with hints.*
 
 - **[RFC 6962 Certificate Transparency Logs](https://certificate.transparency.dev/)** ([Chrome v3 Log List](https://www.gstatic.com/ct/log_list/v3/log_list.json)) — Append-only cryptographic Merkle trees operated by Google (`Xenon` / `Argon`) and Cloudflare (`Nimbus`), holding billions of live X.509 certificates queryable at random offsets via `/ct/v1/get-sth` & `/ct/v1/get-entries`.
 - **[The Internet Portal](https://github.com/Uden-AI/TheInternetPortal)** — Open-source all-internet random portal built by extracting hundreds of millions of registered domain names directly from **ICANN CZDS (Centralized Zone Data Service)** root DNS zone files.
@@ -92,7 +92,7 @@ Modern feeds trap you inside engagement-optimized filter bubbles, and asking an 
 ## Executable Blind-Box Engine & Agent Skill
 
 Unlike static `Awesome` lists, this repository ships with a **100% configuration-driven CSPRNG blind-box engine** ([`scripts/draw.py`](./scripts/draw.py)) backed by:
-- [`resources/config.default.json`](./resources/config.default.json) — Default HTTP, Mozilla PSL, MISP upstream blocklist, Trafilatura extraction, and sampler settings (zero hardcoded rules in Python).
+- [`resources/config.default.json`](./resources/config.default.json) — Default HTTP, Mozilla PSL, upstream lists, Trafilatura extraction, and sampler settings. Every taste rule (lists, TLDs, text length, phrases, spelling) is configured here and off or advisory by default.
 - [`config.example.json`](./config.example.json) — Template for user overrides (`./config.json`, `~/.config/luck-of-the-draw/config.json`, or `--config <file>`).
 - [`resources/sources.json`](./resources/sources.json) — Declarative pool & feed registry.
 - [`SKILL.md`](./SKILL.md) — Agent Skill manifest for Antigravity and Claude Code.
@@ -107,10 +107,10 @@ pip install -r requirements.txt
 # Draw 3 true-random picks across all 6 pools
 python scripts/draw.py
 
-# Roll pure global wild domains (CT Logs + Tranco Long-Tail, filtered via PSL + MISP + Trafilatura)
+# Roll pure global wild domains (CT Logs + Tranco Long-Tail; live-checked, with list / content hints)
 python scripts/draw.py --count 4 --pool wild-domains
 
-# Pass a custom override config (e.g. target_language, stricter min_extracted_chars, extra blocklists)
+# Pass a custom override config (e.g. target_language, or opting back in to stricter filtering)
 python scripts/draw.py --config my-config.json --count 4 --verify
 
 # Inspect the effective merged configuration
@@ -118,11 +118,23 @@ python scripts/draw.py --dump-config
 
 # List all configured pools and live sources
 python scripts/draw.py --list-pools
+
+# Raw pool: draw only, fetch none of the picked pages; the list goes to a .jsonl file
+python scripts/draw.py --raw --count 30 --pool wild-domains
+
+# Read one page as plain text through the same guarded fetcher (handy for agents)
+python scripts/draw.py --read https://example.com/ --max-chars 6000
 ```
+
+**Design principle: the script enforces safety, the agent judges content.** Like a browser, which is rich in features but only *enforces* security boundaries (CSP, cookies, same-origin), `draw.py` hard-enforces only the basics: the safety boundary (non-public IPs, URL schemes, TLS errors, control characters), reachability (DNS, connect, timeout), HTTP status and content type. Whether a page is interesting, parked, spammy or a lure is left to whoever reads it. Blocklists, top-10k skipping, TLD bans, text-length thresholds, phrase blacklists and spelling heuristics all still exist in the config, but by default they are off or only produce *hints*: hand-coded taste rules shrink the pool and misfire (text length, for one, rejects real institutions' navigation homepages while passing SEO landing pages). Expect some junk in the raw draw; that is the price of a pool that isn't pre-chewed.
+
+- **Raw mode (`--raw`)**: the purest form of the tool. The script only draws from the pools and never contacts a drawn site, so nothing (not even "is it up?") shapes the result. Up to 200 candidates are written as JSON Lines to a file; the terminal shows just a summary and the file path. Whoever reads the file decides what to open, with `--read`, a browser, or anything else. Note that the non-public-IP guard lives in this script's fetcher: it protects `--read`, not other tools.
+- **Transparency**: each pick carries a `screening` record (how many candidates were filtered out and why, source fallbacks, pool sizes, and *hints* such as "final domain is on the domain-parking list", "little extractable article text" or "page mentions 'under construction'"). Failed picks, capped counts and unavailable lists are printed, not swallowed. `✅LIVE` means the page was fetched and answered HTTP 200 with HTML (nothing more); `📇API-listed` means a source API returned it and nothing was fetched.
+- **Known sampling biases**: CT roulette is uniform over *certificates*, not sites, so sites with many or frequently renewed certificates are likelier, and only the most recent 200M log entries are sampled. SAN names are pulled from the raw certificate bytes with a pattern match, not a full X.509 parse. The live check reads the first 160 KB without running JavaScript, so text-first static sites pass more easily than JS-rendered apps.
 
 - **GitHub rate limits**: the GitHub search API allows only ~10 anonymous requests/min. Export `GITHUB_TOKEN` (or `GH_TOKEN`) to raise it. The token is sent only to `api.github.com`.
 - **Fairness**: every verified candidate in a batch gets the same time budget, and the pick is uniform among all that pass (response speed has no effect). StumbleUponAwesome topic files are weighted by size, so each curated site has roughly equal odds.
-- **Network safety**: random domains (and every redirect hop) that resolve to loopback, private, link-local or other non-public IPs are skipped before any request is made.
+- **Network safety**: random domains (and every redirect hop) that resolve to loopback, private, link-local or other non-public IPs are skipped before any request is made. Direct connections are pinned to the checked IP; behind an HTTP proxy (env vars or the OS system proxy) requests go by hostname so the proxy's DNS and routing rules still apply. The cache lives in the per-user cache directory, not a shared temp folder.
 
 ### Install as an Agent Skill (Antigravity & Claude Code)
 
