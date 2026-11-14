@@ -9,7 +9,7 @@
     "block_private_targets": true,
     "_allowed_private_cidrs": "Exempt from the non-public IP guard. 198.18.0.0/15 = Clash/Mihomo/Surge/sing-box fake-ip range.",
     "allowed_private_cidrs": ["198.18.0.0/15"],
-    "user_agent": "awesome-luck-of-the-draw/1.2 (+https://github.com/rangersui/awesome-luck-of-the-draw)",
+    "user_agent": "awesome-luck-of-the-draw/2.0 (+https://github.com/rangersui/awesome-luck-of-the-draw)",
     "browser_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "accept_language": "en-US,en;q=0.9,zh-CN;q=0.8",
     "allowed_status_codes": [200],
@@ -73,7 +73,7 @@
         "format": "misp_json",
         "role": "big_tech_top10k",
         "url": "https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/tranco10k/list.json",
-        "description": "Top 10,000 global domains so wild roulette skips mainstream giants/CDNs"
+        "description": "Top 10,000 global domains so wild roulette can flag or skip mainstream giants/CDNs"
       },
       {
         "id": "hagezi-gambling-domains",
@@ -128,23 +128,35 @@
       "stumbleupon_awesome",
       "marginalia_random",
       "wiby_surprise",
+      "neocities_random",
+      "useless_web",
+      "indieblog_random",
+      "cn_indie_blogs",
       "ct_log_roulette",
-      "tranco_roulette"
+      "tranco_roulette",
+      "indieweb_random_walk"
     ],
     "hackernews": {
-      "buckets": ["topstories", "topstories", "showstories", "newstories"],
-      "max_rank_default": 80,
-      "max_rank_new": 100
+      "buckets": ["topstories", "newstories", "showstories", "askstories"],
+      "max_rank_default": 500,
+      "max_rank_new": 500
     },
     "github_recent": {
       "days_back": 7,
-      "min_stars": 15,
-      "per_page": 50,
-      "max_page": 2
+      "min_stars": 5,
+      "per_page": 100
     },
     "arxiv": {
-      "default_disciplines": ["cs", "math", "physics", "q-bio", "stat", "econ"],
-      "fallback_max_start": 60
+      "default_disciplines": ["cs", "math", "physics", "q-bio", "q-fin", "stat", "eess", "econ"],
+      "uniform_by_paper": true,
+      "feed_cache_ttl_sec": 1800,
+      "fallback_max_start": 200
+    },
+    "wikipedia_global": {
+      "_weighting": "articles = every Wikipedia article on Earth (~65M across ~348 active language editions) has equal 1/N probability. editions = every human language edition gets equal 1/K probability.",
+      "weighting": "articles",
+      "min_articles": 100,
+      "stats_url": "https://commons.wikimedia.org/w/api.php?action=jsondata&title=Wikipedia+statistics/data.tab&format=json"
     },
     "marginalia": {
       "excluded_hosts": [
@@ -157,16 +169,62 @@
     "ct_log_roulette": {
       "preferred_log_substrings": ["ct.googleapis.com/logs/", "ct.cloudflare.com/logs/"],
       "min_tree_size": 1000000,
-      "recent_window_leaves": 200000000,
-      "slices_per_draw": 4,
-      "entries_per_slice": 32,
+      "weight_logs_by_size": true,
+      "sth_cache_ttl_sec": 3600,
+      "_recent_window_leaves": "0 = sample uniformly across the entire Merkle shard (0 .. tree_size). Set > 0 to restrict to the latest N leaves.",
+      "recent_window_leaves": 0,
+      "slices_per_draw": 6,
+      "entries_per_slice": 20,
       "probe_batch_size": 16
     },
     "tranco_roulette": {
-      "download_limit": 200000,
-      "rank_min": 5000,
-      "rank_max": 200000,
+      "download_limit": 1000000,
+      "rank_min": 1,
+      "rank_max": 1000000,
       "probe_batch_size": 16
+    },
+    "token_collision": {
+      "encoding_name": "o200k_base",
+      "encoding_url": "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+      "fallback_encoding_url": "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken",
+      "download_timeout_sec": 90.0,
+      "cache_ttl_sec": 2592000,
+      "default_arity": 2,
+      "vocab_scope": "words",
+      "_token_balance": "uniform_token = every distinct deduplicated surface token has 1/|V| odds. uniform_script = pick a writing script uniformly first, then a token uniformly inside that script.",
+      "token_balance": "uniform_token",
+      "_same_script_pair_prob": "When drawing token pairs to collide in web/archive indexes, independent cross-script draws square minority script shares (p_s^2, turning 3% CJK into 0.09%). Drawing t_1 uniformly across all tokens and pairing t_2 within the same script with probability same_script_pair_prob preserves minority script shares while still rolling (1 - p) wild cross-script/bilingual collisions. Set 0.0 for pure independent V x V.",
+      "same_script_pair_prob": 0.75,
+      "max_collision_attempts": 6
+    },
+    "id_roulette": {
+      "hn_max_attempts": 14,
+      "github_max_attempts": 10,
+      "github_fallback_max_id": 1460000000,
+      "inaturalist_max_attempts": 12,
+      "inaturalist_fallback_max_id": 415000000,
+      "gutenberg_max_attempts": 10,
+      "gutenberg_fallback_max_id": 80000,
+      "openlibrary_max_attempts": 10,
+      "openlibrary_max_id": 34000000,
+      "camera_prefixes": ["IMG_", "DSC_", "DSC0", "DSCN", "MVI_", "MOV0", "PICT", "CIMG", "SAM_", "GOPR"]
+    },
+    "time_capsule": {
+      "ia_start_year": 1998,
+      "ia_window_hours": 6,
+      "ia_window_samples": 5,
+      "wayback_min_year": 1997,
+      "wayback_max_year": 2015,
+      "wayback_batch_size": 10
+    },
+    "earth_dartboard": {
+      "geosearch_radius_km": 100,
+      "max_ocean_attempts": 12
+    },
+    "link_walk": {
+      "hops": 2,
+      "skip_top10k_hubs": true,
+      "links_probed_per_hop": 6
     }
   }
 }

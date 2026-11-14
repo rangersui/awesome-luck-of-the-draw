@@ -1,75 +1,80 @@
 ---
 name: luck-of-the-draw
 description: >-
-  True-random internet serendipity blind-box ("Luck of the Draw") skill. Use this skill whenever the user asks to
-  open an internet blind box ("开盲盒", "随机冲浪", "随便看点今天的新东西", "摇几个野生网页", "随机域名投骰子",
-  "luck of the draw", "stumble", "domain roulette"), break out of algorithmic filter bubbles, or sample random
-  articles and websites across the Small Web, geek communities, weird indie sites, papers, Chinese blogs, or
-  billion-entry global Certificate Transparency (CA) & DNS domain pools.
+  True-random internet serendipity blind-box & BPE token combinator ("Luck of the Draw") skill. Use this skill
+  whenever the user asks to open an internet blind box ("开盲盒", "随机冲浪", "随便看点今天的新东西", "摇几个野生网页",
+  "随机域名投骰子", "token合成", "随机抽token碰撞", "词表发散", "时间胶囊", "地球飞镖", "luck of the draw",
+  "stumble", "domain roulette", "token collision"), synthesize random concept pairs from LLM token tables, break out
+  of algorithmic filter bubbles, or sample mathematically fair random items across 11 orthogonal internet pools.
 ---
 
-# Luck of the Draw (互联网真·随机盲盒与全网域名轮盘)
+# Luck of the Draw (全维度真·随机盲盒与 20 万词元合成器)
 
-A tool that draws random web pages using OS entropy (`secrets.SystemRandom`), so the randomness doesn't come from a model's "pick something random". This file only explains how to use it. What to do with what it draws is up to you.
+A hardware-random serendipity & divergence engine backed by OS CSPRNG (`secrets.SystemRandom`), spanning **11 orthogonal discovery pools (40 live sources)** plus a standalone **200k BPE Tokenizer Combinator**, so randomness never comes from an LLM's biased priors. This file explains how to run it; what to do with what it draws is up to you.
 
-## Draw
+## Draw Web & Archive Blind Boxes
 
 ```bash
-python "<SKILL_DIR>/scripts/draw.py" --count 3 --pool all
+python "<SKILL_DIR>/scripts/draw.py" --count 5 --pool all
 ```
 
 | Option | What it does |
 |---|---|
-| `--count N` | Number of picks, 1–15 (default 3). |
-| `--pool NAMES` | `all` (default) or a comma-separated list of pool names. |
-| `--verify` | Fetch every pick to check it is live (reachable, HTTP 200, HTML). `wild-domains` and `weird-awesome` always do this. |
-| `--no-verify` | Skip that check on the curated pools. |
-| `--raw` | Pure draw: pick from the pools and fetch none of the picked pages. Up to 200 picks, written to a file (see below). |
-| `--out FILE` | Write the picks to `FILE` as JSON Lines and print only a summary. |
-| `--json` | Structured output instead of Markdown. |
-| `--list-pools` | Print pools and their sources. |
-| `--config FILE` / `--dump-config` | Override settings / print the effective config. |
+| `--count N` | Number of picks, `1–30` (`1–500` with `--raw`; default `3`). |
+| `--pool NAMES` | `all` (default) or comma-separated pool names (stratified round-robin without bias). |
+| `--verify` | Fetch every pick to verify HTTP 200 HTML. Auto-enabled on wild/directory/walk pools. |
+| `--no-verify` | Skip live HTTP verification where optional (`wild-domains` and `link-walk` still verify unless `--raw`). |
+| `--raw` | Pure lottery: draw up to `500` candidates and contact **none** of the picked pages; writes `.jsonl`. |
+| `--out FILE` | Write picks (or `--tokens` tuples) to `FILE` as JSON Lines and print a short summary. |
+| `--json` | Structured JSON output instead of Markdown. |
+| `--list-pools` | Print all 11 pools and 40 sources. |
+| `--config FILE` / `--dump-config` | Override settings / print effective merged config. |
 
-## Pools
+## Pure BPE Token-Table Combinator (`--tokens`)
 
-- `small-web`: today's posts from personal blogs (Kagi Small Web, Bear Blog Discover).
-- `geek-opensource`: Hacker News, Lobste.rs, GitHub repos created in the last 7 days.
-- `weird-awesome`: sites from GitHub `Awesome-*` lists (StumbleUponAwesome), Marginalia random, Wiby Web 1.0.
-- `knowledge-papers`: random Wikipedia (EN/ZH), today's arXiv, indie webcomics.
-- `cn-community`: V2EX, 博友圈, 少数派.
-- `wild-domains`: random domains from Certificate Transparency logs and the Tranco list (ranks 5k–200k). This is the raw web: the script only checks that a page is live, so anything can come up.
-
-## Raw pool
+Rolls hardware-random token tuples directly from OpenAI's 200k multilingual BPE vocabulary (`o200k_base`, surface-deduplicated via `NFKC + casefold` across 30+ scripts so English case/space variants don't get 4–6× extra tickets):
 
 ```bash
-python "<SKILL_DIR>/scripts/draw.py" --raw --count 30 --pool wild-domains
+# 8 pure 2-token collisions across all 143k printable deduplicated tokens
+python "<SKILL_DIR>/scripts/draw.py" --tokens 8
+
+# 6 standalone 3-word concept syntheses with equal weight per writing script (CJK, Arabic, Latin, Devanagari, ...)
+python "<SKILL_DIR>/scripts/draw.py" --tokens 6 --arity 3 --token-scope words --token-balance uniform_script
 ```
 
-Just the lottery: the script draws and touches none of the drawn sites. Nothing is checked, so many `wild-domains` entries won't resolve or load. It prints a short summary with the path of a `.jsonl` file; each line of that file is one candidate:
+| Option | What it does |
+|---|---|
+| `--tokens N` | Draw `N` (`1–200`) pure CSPRNG token combinations and exit. |
+| `--arity K` | Tokens per combination (`1–8`, default `2`). |
+| `--token-scope` | `all` (143k printable deduplicated tokens, default), `words` (88k standalone words & CJK morphemes), or `raw_id` (all 199,998 raw BPE IDs including byte fragments). |
+| `--token-balance` | `uniform_token` (`1/\|V\|` per token, default) or `uniform_script` (`1/S` per writing script first). |
 
-```json
-{"n": 4, "pool": "wild-domains", "source": "Tranco Global Domain Roulette (Tranco #85,713)", "url": "https://presslabs.net/"}
-```
+## The 11 Orthogonal Pools
 
-`title`, `summary` and `discussion_url` appear when the source itself supplies them (feeds, Hacker News, Wikipedia). The disclosure is in three steps: the summary on screen, the list in the file, and a page's content only when you open it.
+- `small-web`: today's human personal blog posts (Kagi Small Web, Bear Blog Discover, IndieBlog.page random jump).
+- `geek-opensource`: Hacker News (`top`/`new`/`show`/`ask` full 500 depth), Lobste.rs, and fresh 7-day GitHub repos at uniform search offsets.
+- `weird-awesome`: size-weighted StumbleUponAwesome lists, Marginalia random, Wiby Web 1.0, Neocities random shrines, and The Useless Web art toys.
+- `knowledge-papers`: article-weighted Global Wikipedia across **~348 languages** (`68M+` articles), paper-uniform arXiv across all 8 archives, `165M+` CrossRef DOIs, `260M+` OpenAlex works, and indie webcomics.
+- `cn-community`: V2EX, 博友圈, 少数派, ForeverBlog 十年之约 (`131k+` posts at exact uniform index), and `1,590+` deduplicated Chinese independent blogs.
+- `wild-domains`: tree-size weighted RFC 6962 Certificate Transparency shards (`7.8B+` certs, 1 ticket per registrable site) and Tranco's full `#1–#1,000,000` global domain list.
+- `token-collision`: collides random `o200k_base` BPE token pairs (and 22-language Wiktionary lemmas) at uniform result offsets across Wikipedia, OpenAlex/CrossRef, Internet Archive, and 19 years of Hacker News.
+- `id-roulette`: exact integer-ID rejection sampling (zero `?since=` gap paradox, zero star/upvote bias) across `50M+` all-time HN items, `1.45B+` GitHub repo IDs, `110M+` Wikimedia Commons files, `115M+` Wikidata Q-IDs, and unedited camera filenames (`IMG_XXXX` / `DSC_XXXX`).
+- `time-capsule`: year- & window-count stratified `87M+` Internet Archive items, `1997–2015` pre-SEO Wayback Machine snapshots, `80k` Project Gutenberg ebooks, and `34M` Open Library works.
+- `earth-dartboard`: Archimedes equal-area spherical Earth coordinates ($\text{lat} = \arcsin(u)$) hitting nearby landmarks/organisms, plus exact-ID wildlife sightings across `415M+` iNaturalist records.
+- `link-walk`: 2-hop Markov outbound external-link surfer starting from random IndieWeb / Neocities / Chinese indie blog seeds (1 ticket per linked external site, skipping Top-10k silos).
 
-## Read a page
+## Raw Pool & Guarded Page Reader
 
 ```bash
+python "<SKILL_DIR>/scripts/draw.py" --raw --count 33 --pool all
 python "<SKILL_DIR>/scripts/draw.py" --read "<URL>" --max-chars 6000
 ```
 
-Prints the page's readable text (add `--json` for structured output). It doesn't run JavaScript; for pages that need it, use a browser tool. V2EX topic pages sit behind a challenge, but its public API works with `--read`: `https://www.v2ex.com/api/topics/show.json?id=<ID>` and `https://www.v2ex.com/api/replies/show.json?topic_id=<ID>`.
+- `--raw` writes compact JSONL (`n`, `pool`, `source`, `url`, plus `title`/`summary`/`discussion_url` when supplied by an index API) without fetching any picked external page.
+- `--read` fetches readable text through the SSRF-guarded HTTP layer (no JavaScript; use a browser tool for JS-heavy apps). For V2EX topics behind challenge pages, read `https://www.v2ex.com/api/topics/show.json?id=<ID>` and `https://www.v2ex.com/api/replies/show.json?topic_id=<ID>`.
 
-## What the output tells you
+## Output & Transparency Rules
 
-- **Pool / source**: where the pick came from, including the CT log size or Tranco rank for `wild-domains`.
-- **`Discussion`**: the comment thread, when the source has one (Hacker News, Lobste.rs).
-- **`✅LIVE`** (`verified` in JSON): the script fetched the page and got HTTP 200 with HTML. Nothing more.
-- **`📇API-listed`** (`listed_by_api`): a source API returned it (GitHub, Wikipedia, arXiv, V2EX); the page itself was not fetched.
-- **`Screening`** (`screening`): what happened on the way to this pick: how many candidates were dropped and why (unreachable, HTTP 403, …), source fallbacks, pool sizes, and hints the script noticed about the page (on a parking or gambling list, very little text, login-like title, top-10k site, …). Hints are observations, not decisions.
-- **`⚠️` lines** (`errors`, `warnings`): picks that could not be drawn, a capped `--count`, a list that failed to load.
-
-The script refuses only non-public IP addresses, non-http(s) URLs, TLS certificate errors, unreachable hosts, and responses that aren't HTTP 200 HTML. It does not judge content.
-
-The user wants to see what happened to their draw: if you drop or replace a pick, say so.
+- **`✅LIVE`** (`verified`): fetched and answered HTTP 200 HTML. **`📇API-listed`** (`listed_by_api`): returned by an index API; target page not fetched.
+- **`Screening`** (`screening`): exact rejection counts/reasons, pool sizes, uniform offsets, Markov link trails, and advisory content `hints` (parking/gambling lists, thin text, top-10k domain, login-like title). Hints inform you; they do not gate picks.
+- The script enforces only safety (non-public IPs, schemes, TLS, control chars), reachability, and HTTP 200 HTML. If you drop or replace a pick when presenting to the user, disclose why.

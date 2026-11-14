@@ -2,7 +2,7 @@
   "pools": {
     "small-web": {
       "title": "Small Web & Indie Human Blogs (今日野生人类博客)",
-      "description": "Ad-free, non-AI, human-authored personal blogs updated today.",
+      "description": "Ad-free, non-AI, human-authored personal blogs and IndieWeb random jumps.",
       "sources": [
         {
           "id": "kagi-smallweb",
@@ -17,16 +17,23 @@
           "type": "feed",
           "url": "https://bearblog.dev/discover/feed/",
           "homepage": "https://bearblog.dev/discover/"
+        },
+        {
+          "id": "indieblog-random",
+          "name": "IndieBlog.page Random Post Jump",
+          "type": "indieblog_random",
+          "url": "https://indieblog.page/random",
+          "homepage": "https://indieblog.page/"
         }
       ]
     },
     "geek-opensource": {
       "title": "Geek Communities & Breakout Open Source (极客与开源)",
-      "description": "Tech discussions, Show HN builds, Lobste.rs links, and newly created breakout GitHub repos.",
+      "description": "Tech discussions across Hacker News (Top/New/Show/Ask), Lobste.rs, and newly created GitHub repos.",
       "sources": [
         {
           "id": "hacker-news",
-          "name": "Hacker News (Top / New / Show)",
+          "name": "Hacker News (Top / New / Show / Ask)",
           "type": "hackernews",
           "url": "https://hacker-news.firebaseio.com/v0",
           "homepage": "https://news.ycombinator.com/"
@@ -40,7 +47,7 @@
         },
         {
           "id": "github-breakout",
-          "name": "GitHub Fresh Breakout Repos (7d)",
+          "name": "GitHub Fresh Repos (7d Uniform Offset)",
           "type": "github_recent",
           "url": "https://api.github.com/search/repositories",
           "homepage": "https://github.com/trending"
@@ -48,8 +55,8 @@
       ]
     },
     "weird-awesome": {
-      "title": "Weird Web & Awesome Rabbit Holes (奇趣神站盲盒)",
-      "description": "Niche rabbit holes from hundreds of GitHub Awesome lists, Marginalia's weird web, and Wiby's Web 1.0 index.",
+      "title": "Weird Web, Neocities & StumbleUpon Successors (奇趣神站与复古个人主页)",
+      "description": "Size-weighted GitHub Awesome lists, Marginalia weird web, Wiby Web 1.0, handcrafted Neocities shrines, and Useless Web art toys.",
       "sources": [
         {
           "id": "stumbleupon-awesome",
@@ -71,34 +78,55 @@
           "type": "wiby_surprise",
           "url": "https://wiby.me/surprise/",
           "homepage": "https://wiby.me/"
+        },
+        {
+          "id": "neocities-random",
+          "name": "Neocities Handcrafted Indie Sites",
+          "type": "neocities_random",
+          "url": "https://neocities.org/browse?sort_by=random",
+          "homepage": "https://neocities.org/"
+        },
+        {
+          "id": "useless-web",
+          "name": "The Useless Web Playful Art Sites",
+          "type": "useless_web",
+          "url": "https://theuselessweb.com/js/uselessweb.js",
+          "homepage": "https://theuselessweb.com/"
         }
       ]
     },
     "knowledge-papers": {
-      "title": "Knowledge, Papers & Indie Comics (硬核知识与脑洞)",
-      "description": "Random Wikipedia rabbit holes, today's arXiv preprints across disciplines, and human-drawn indie webcomics.",
+      "title": "348-Language Encyclopedia, 260M Global Papers & Indie Comics (全语种百科与全球学术)",
+      "description": "Article-weighted global Wikipedia across ~348 languages, paper-uniform arXiv across all 8 archives, 165M CrossRef DOIs, 260M OpenAlex works, and indie webcomics.",
       "sources": [
         {
-          "id": "wikipedia-en",
-          "name": "Wikipedia Random Article (EN)",
-          "type": "wikipedia_random",
-          "url": "https://en.wikipedia.org/api/rest_v1/page/random/summary",
-          "homepage": "https://en.wikipedia.org/"
-        },
-        {
-          "id": "wikipedia-zh",
-          "name": "Wikipedia Random Article (ZH)",
-          "type": "wikipedia_random",
-          "url": "https://zh.wikipedia.org/api/rest_v1/page/random/summary",
-          "homepage": "https://zh.wikipedia.org/"
+          "id": "wikipedia-global",
+          "name": "Wikipedia Global All-Languages (Article-Weighted ~348 Editions)",
+          "type": "wikipedia_global",
+          "url": "https://commons.wikimedia.org/w/api.php?action=jsondata&title=Wikipedia+statistics/data.tab&format=json",
+          "homepage": "https://www.wikipedia.org/"
         },
         {
           "id": "arxiv-today",
-          "name": "arXiv Today's Preprints",
+          "name": "arXiv Today's Preprints (All 8 Archives, Paper-Uniform)",
           "type": "arxiv_random",
           "url": "https://rss.arxiv.org/rss",
-          "disciplines": ["cs", "math", "physics", "q-bio", "stat", "econ"],
+          "disciplines": ["cs", "math", "physics", "q-bio", "q-fin", "stat", "eess", "econ"],
           "homepage": "https://arxiv.org/"
+        },
+        {
+          "id": "crossref-random",
+          "name": "CrossRef Global DOI Registry (165M+ Works Uniform Sample)",
+          "type": "crossref_random",
+          "url": "https://api.crossref.org/works?sample=1",
+          "homepage": "https://www.crossref.org/"
+        },
+        {
+          "id": "openalex-random",
+          "name": "OpenAlex Global Scholarly Graph (260M+ Works Seeded Sample)",
+          "type": "openalex_random",
+          "url": "https://api.openalex.org/works",
+          "homepage": "https://openalex.org/"
         },
         {
           "id": "kagi-smallcomic",
@@ -110,8 +138,8 @@
       ]
     },
     "cn-community": {
-      "title": "Chinese Tech & Indie Blogs (中文社区与独立博客)",
-      "description": "Login-free Chinese tech discussions, digital lifestyle essays, and independent Chinese bloggers.",
+      "title": "Chinese Indie Webrings & Communities (中文独立博客虫洞与社区)",
+      "description": "V2EX, Boyouquan, Sspai, ForeverBlog's 130k+ 10-year covenant posts, and 1,590+ Chinese independent personal blogs.",
       "sources": [
         {
           "id": "v2ex",
@@ -122,7 +150,7 @@
         },
         {
           "id": "boyouquan",
-          "name": "博友圈 (Chinese Indie Bloggers Aggregator)",
+          "name": "博友圈 (Boyouquan Aggregator)",
           "type": "feed",
           "url": "https://www.boyouquan.com/feed.xml",
           "homepage": "https://www.boyouquan.com/"
@@ -133,12 +161,26 @@
           "type": "feed",
           "url": "https://sspai.com/feed",
           "homepage": "https://sspai.com/"
+        },
+        {
+          "id": "foreverblog-feeds",
+          "name": "十年之约 ForeverBlog (130k+ Posts Uniform Index)",
+          "type": "foreverblog_random",
+          "url": "https://www.foreverblog.cn/api/v1/blog/feeds",
+          "homepage": "https://www.foreverblog.cn/"
+        },
+        {
+          "id": "cn-indie-blogs",
+          "name": "中文独立博客列表 (1,590+ Indie Blogs Uniform Draw)",
+          "type": "cn_indie_blogs",
+          "url": "https://raw.githubusercontent.com/timqian/chinese-independent-blogs/master/blogs-original.csv",
+          "homepage": "https://github.com/timqian/chinese-independent-blogs"
         }
       ]
     },
     "wild-domains": {
-      "title": "Global Wild Domain & CA Certificate Roulette (全网野生域名与CA证书轮盘)",
-      "description": "True-random live domains rolled directly from billion-entry Certificate Transparency (RFC 6962) Merkle trees and Tranco's global long-tail domain index, live-filtered against 404s, parked domains, cloud infra, and empty login shells.",
+      "title": "Global Wild Domain & CA Certificate Roulette (十亿级全网域名与证书轮盘)",
+      "description": "True-random live domains rolled from billion-entry RFC 6962 Certificate Transparency Merkle trees (tree-size weighted, 1-ticket-per-site) and Tranco's full 1,000,000 global domain index.",
       "sources": [
         {
           "id": "ct-log-roulette",
@@ -148,11 +190,160 @@
           "homepage": "https://certificate.transparency.dev/"
         },
         {
-          "id": "tranco-longtail",
-          "name": "Tranco Global Long-Tail Domain Roulette (#5k–#200k)",
+          "id": "tranco-million",
+          "name": "Tranco Full 1M Global Domain Roulette (#1–#1,000,000)",
           "type": "tranco_roulette",
           "url": "https://tranco-list.eu/api/lists/date/latest",
           "homepage": "https://tranco-list.eu/"
+        }
+      ]
+    },
+    "token-collision": {
+      "title": "BPE Token Table & Lexical Concept Collision (20万词元表正交合成碰撞池)",
+      "description": "Draws independent uniform tokens from GPT-4o's 200k multilingual BPE vocabulary (o200k_base, surface-deduplicated across 100+ scripts) or multilingual Wiktionary lemmas, colliding them at uniform offsets across Wikipedia, OpenAlex, Internet Archive, and Hacker News.",
+      "sources": [
+        {
+          "id": "bpe-wikipedia-collision",
+          "name": "200k BPE Token Pair × Multilingual Wikipedia Collision",
+          "type": "bpe_wikipedia_collision",
+          "url": "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+          "homepage": "https://github.com/openai/tiktoken"
+        },
+        {
+          "id": "bpe-openalex-collision",
+          "name": "200k BPE Token Pair × 260M Scholarly Works Collision",
+          "type": "bpe_openalex_collision",
+          "url": "https://api.openalex.org/works",
+          "homepage": "https://openalex.org/"
+        },
+        {
+          "id": "bpe-archive-collision",
+          "name": "200k BPE Token Pair × 82M Internet Archive Collision",
+          "type": "bpe_archive_collision",
+          "url": "https://archive.org/advancedsearch.php",
+          "homepage": "https://archive.org/"
+        },
+        {
+          "id": "bpe-hn-collision",
+          "name": "200k BPE Token Pair × 19-Year Hacker News Collision",
+          "type": "bpe_hn_collision",
+          "url": "https://hn.algolia.com/api/v1/search",
+          "homepage": "https://hn.algolia.com/"
+        },
+        {
+          "id": "wiktionary-lemma-collision",
+          "name": "Multilingual Wiktionary Random Lemma Pair",
+          "type": "wiktionary_collision",
+          "url": "https://www.wiktionary.org/",
+          "homepage": "https://www.wiktionary.org/"
+        }
+      ]
+    },
+    "id-roulette": {
+      "title": "Sequential Integer ID & Default Camera Filename Roulette (十亿级自增 ID 与相机原片直抽)",
+      "description": "Exact-ID rejection sampling (zero gap bias, zero popularity bias) across 50M+ all-time HN items, 1.45B+ GitHub repo IDs, 110M+ Wikimedia Commons files, 115M+ Wikidata Q-IDs, and IMG_XXXX/DSC_XXXX raw camera uploads.",
+      "sources": [
+        {
+          "id": "hn-alltime-id",
+          "name": "Hacker News All-Time Exact Item ID (1..50M+, 2007–Present)",
+          "type": "hn_alltime_id",
+          "url": "https://hacker-news.firebaseio.com/v0",
+          "homepage": "https://news.ycombinator.com/"
+        },
+        {
+          "id": "github-alltime-id",
+          "name": "GitHub All-Time Exact Repository ID (1..1.45B+, Zero Star Bias)",
+          "type": "github_alltime_id",
+          "url": "https://api.github.com/repositories",
+          "homepage": "https://github.com/"
+        },
+        {
+          "id": "wikimedia-commons-file",
+          "name": "Wikimedia Commons Random Raw Media File (110M+ Uploads)",
+          "type": "wikimedia_commons_random",
+          "url": "https://commons.wikimedia.org/w/api.php",
+          "homepage": "https://commons.wikimedia.org/"
+        },
+        {
+          "id": "wikidata-entity",
+          "name": "Wikidata Global Concept & Object Roulette (115M+ Q-IDs)",
+          "type": "wikidata_random",
+          "url": "https://www.wikidata.org/w/api.php",
+          "homepage": "https://www.wikidata.org/"
+        },
+        {
+          "id": "camera-filename-roulette",
+          "name": "Unedited Camera Filename Roulette (IMG_XXXX / DSC_XXXX)",
+          "type": "camera_filename_roulette",
+          "url": "https://commons.wikimedia.org/w/api.php",
+          "homepage": "https://commons.wikimedia.org/"
+        }
+      ]
+    },
+    "time-capsule": {
+      "title": "Internet Archive, Pre-SEO Wayback & Historic Books (时间胶囊与人类公共档案馆)",
+      "description": "Stratified uniform draws across 82M+ Internet Archive items, 1997–2015 Wayback Machine snapshots, 80k Project Gutenberg public-domain ebooks, and 34M Open Library works.",
+      "sources": [
+        {
+          "id": "internet-archive-universal",
+          "name": "Internet Archive 82M+ Universal Vault (Stratified Uniform)",
+          "type": "internet_archive_random",
+          "url": "https://archive.org/advancedsearch.php",
+          "homepage": "https://archive.org/"
+        },
+        {
+          "id": "wayback-early-web",
+          "name": "Wayback Machine Pre-SEO Time Capsule (1997–2015)",
+          "type": "wayback_early_web",
+          "url": "https://archive.org/wayback/available",
+          "homepage": "https://web.archive.org/"
+        },
+        {
+          "id": "gutenberg-exact-id",
+          "name": "Project Gutenberg Exact Ebook ID (1..80,000)",
+          "type": "gutenberg_exact_id",
+          "url": "https://www.gutenberg.org/ebooks",
+          "homepage": "https://www.gutenberg.org/"
+        },
+        {
+          "id": "openlibrary-exact-id",
+          "name": "Open Library Exact Book Work ID (OL1W..OL34M)",
+          "type": "openlibrary_exact_id",
+          "url": "https://openlibrary.org/works",
+          "homepage": "https://openlibrary.org/"
+        }
+      ]
+    },
+    "earth-dartboard": {
+      "title": "Spherical Equal-Area Earth Coordinates & Wild Life (球面等面积地球飞镖与博物观测)",
+      "description": "Archimedes equal-area spherical coordinates (lat = arcsin(u)) probing nearby places & organisms, plus exact-ID citizen-science wildlife observations across 415M+ iNaturalist records.",
+      "sources": [
+        {
+          "id": "spherical-earth-dart",
+          "name": "Equal-Area Spherical Coordinate Dartboard (lat = arcsin(u))",
+          "type": "spherical_earth_dart",
+          "url": "https://api.inaturalist.org/v1/observations",
+          "homepage": "https://www.inaturalist.org/"
+        },
+        {
+          "id": "inaturalist-exact-id",
+          "name": "iNaturalist Exact Observation ID (1..415M+ Wild Sightings)",
+          "type": "inaturalist_exact_id",
+          "url": "https://api.inaturalist.org/v1/observations",
+          "homepage": "https://www.inaturalist.org/"
+        }
+      ]
+    },
+    "link-walk": {
+      "title": "Markov Outbound-Link Random Walk Surfer (多跳外链马尔可夫随机冲浪)",
+      "description": "Starts from a random IndieWeb / Small Web / Wiby / Marginalia / Chinese Indie seed and takes 2 CSPRNG outbound external-domain hops (1 ticket per linked site, skipping Top-10k silos).",
+      "sources": [
+        {
+          "id": "indieweb-random-walk",
+          "name": "IndieWeb 2-Hop Friend-of-a-Friend Link Surfer",
+          "type": "indieweb_random_walk",
+          "url": "https://indieblog.page/random",
+          "homepage": "https://indieblog.page/"
         }
       ]
     }

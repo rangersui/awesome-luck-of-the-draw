@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to config.json (or ~/.config/luck-of-the-draw/config.json) to override any setting in resources/config.default.json. The defaults filter almost nothing; this example opts back in to a stricter wild-domains pool.",
+  "_comment": "Copy to config.json (or ~/.config/luck-of-the-draw/config.json) to override any setting in resources/config.default.json. The defaults filter almost nothing; this example opts back in to stricter domain/content gates or customizes token/language balance.",
   "content_filter": {
     "min_extracted_chars": 260,
     "phrase_mode": "reject",
@@ -15,7 +15,14 @@
   "samplers": {
     "tranco_roulette": {
       "rank_min": 10000,
-      "rank_max": 200000
+      "rank_max": 1000000
+    },
+    "wikipedia_global": {
+      "weighting": "articles"
+    },
+    "token_collision": {
+      "token_balance": "uniform_token",
+      "same_script_pair_prob": 0.75
     }
   }
 }

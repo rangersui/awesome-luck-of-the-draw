@@ -32,11 +32,19 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from samplers_v2 import SAMPLERS_V2_HANDLERS  # noqa: E402
+from tokens import TOKEN_HANDLERS, roll_pure_tokens  # noqa: E402
 
 try:
     import httpx  # type: ignore
@@ -453,6 +461,7 @@ def http_get(
     *,
     timeout: float | None = None,
     accept: str = "*/*",
+    max_bytes: int = 45_000_000,
     guard_private: bool = True,
 ) -> bytes:
     """GET for sources and APIs. Guarded by default: a feed in a custom --sources file (or anything
@@ -460,12 +469,84 @@ def http_get(
     own machine or LAN, add its range to http.allowed_private_cidrs.
     """
     status, _, _, data = http_fetch_bytes(
-        url, cfg, timeout=timeout, accept=accept, max_bytes=25_000_000, guard_private=guard_private
+        url, cfg, timeout=timeout, accept=accept, max_bytes=max_bytes, guard_private=guard_private
     )
     if status >= 400:
         # Without this, an error page would be parsed as a feed / JSON / blocklist and fail obscurely.
         raise HttpStatusError(f"HTTP {status} from {urllib.parse.urlsplit(url).hostname}")
     return data
+
+
+def http_get_redirect_location(
+    url: str,
+    cfg: dict[str, Any],
+    *,
+    timeout: float | None = None,
+) -> tuple[int, str]:
+    """Performs a single guarded HTTP GET without following redirects, returning (status, location).
+
+    Used for redirect-based randomizers (like IndieBlog.page /random) so `--raw` can discover the
+    picked URL without ever connecting to or fetching bytes from the external target site.
+    """
+    hcfg = cfg["http"]
+    tout = timeout if timeout is not None else float(hcfg["timeout_sec"])
+    guard = bool(hcfg.get("block_private_targets", True))
+    headers = {
+        "User-Agent": hcfg["browser_user_agent"],
+        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        "Accept-Language": hcfg["accept_language"],
+        **github_auth_headers(url),
+    }
+
+    if httpx is not None:
+        target = httpx.URL(url)
+        if target.scheme not in ("http", "https"):
+            raise UnsafeTargetError(f"Unsupported scheme: {url}", "unsupported URL scheme")
+        extensions: dict[str, Any] = {}
+        attempts: list[tuple[Any, bool]] = [(target, False)]
+        if guard and is_proxied(url):
+            check_proxied_target(url, cfg)
+        elif guard:
+            ascii_host = target.raw_host.decode("ascii")
+            headers["Host"] = target.netloc.decode("ascii")
+            if target.scheme == "https":
+                extensions["sni_hostname"] = ascii_host
+            attempts = [(target.copy_with(host=ip), True) for ip in resolve_allowed_ips(ascii_host, cfg)[:2]]
+
+        for n, (hop_target, pinned) in enumerate(attempts):
+            try:
+                status, resp_headers, _ = _httpx_hop(
+                    hop_target,
+                    headers,
+                    extensions,
+                    pinned=pinned,
+                    follow=True,
+                    tout=tout,
+                    cap=1024,
+                    wall_limit=tout * 2,
+                    label=url,
+                )
+                return status, str(resp_headers.get("location") or "")
+            except httpx.ConnectError:
+                if n == len(attempts) - 1:
+                    raise
+
+    if guard:
+        _guard_stdlib_url(url, cfg)
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):  # type: ignore[override]
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirect())
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with opener.open(req, timeout=tout) as resp:
+            return resp.status, str(resp.headers.get("Location") or "")
+    except urllib.error.HTTPError as err:
+        if 300 <= err.code < 400:
+            return err.code, str(err.headers.get("Location") or "")
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -500,6 +581,19 @@ class FilterEngine:
         self.big_tech_top10k: set[str] = set()
         self.warnings: list[str] = []  # surfaced in the output: e.g. a blocklist that could not be loaded
         self._parking_re: Any = None
+        self.rng = RNG
+        self.verify_mode = "auto"
+        self.http_get = http_get
+        self.http_fetch_bytes = http_fetch_bytes
+        self.http_get_redirect_location = http_get_redirect_location
+        self.write_atomic = write_atomic
+        self.clean_text = clean_text
+        self.decode_html = decode_html
+        self.trace_note = trace_note
+        self.trace_reject = trace_reject
+
+    def load_tranco_pool(self, source: dict[str, Any]) -> list[tuple[int, str]]:
+        return load_tranco_pool(source, self)
 
     def ensure_upstream_lists(self) -> None:
         if self._lists_loaded:
@@ -1059,17 +1153,36 @@ def draw_from_hackernews(source: dict[str, Any], engine: FilterEngine, verify: b
 
 def draw_from_github_recent(source: dict[str, Any], engine: FilterEngine, verify: bool) -> dict[str, Any]:
     scfg = engine.cfg["samplers"]["github_recent"]
-    since = (dt.date.today() - dt.timedelta(days=int(scfg["days_back"]))).isoformat()
-    page = RNG.randint(1, int(scfg["max_page"]))
-    q = urllib.parse.quote(f"created:>{since} stars:>{int(scfg['min_stars'])}")
-    url = f"{source['url']}?q={q}&sort=stars&order=desc&per_page={int(scfg['per_page'])}&page={page}"
-    data = json.loads(http_get(url, engine.cfg, accept="application/vnd.github+json"))
-    repos = data.get("items") or []
-    if not repos:
+    days = int(scfg.get("days_back", 7))
+    min_stars = int(scfg.get("min_stars", 5))
+    per_page = max(10, min(100, int(scfg.get("per_page", 100))))
+    since = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    q = urllib.parse.quote(f"created:>{since} stars:>={min_stars}")
+    sort_field, sort_dir = RNG.choice([("created", "desc"), ("created", "asc"), ("updated", "desc"), ("updated", "asc")])
+
+    url1 = f"{source['url']}?q={q}&sort={sort_field}&order={sort_dir}&per_page={per_page}&page=1"
+    data1 = json.loads(http_get(url1, engine.cfg, accept="application/vnd.github+json"))
+    total = int(data1.get("total_count") or 0)
+    repos1 = data1.get("items") or []
+    if total <= 0 or not repos1:
         raise RuntimeError("No recent GitHub repositories returned")
-    repo = RNG.choice(repos)
+
+    cap = min(total, 1000)
+    idx = RNG.randint(0, cap - 1)
+    page = (idx // per_page) + 1
+    slot = idx % per_page
+    if page == 1:
+        repos = repos1
+    else:
+        url_p = f"{source['url']}?q={q}&sort={sort_field}&order={sort_dir}&per_page={per_page}&page={page}"
+        repos = json.loads(http_get(url_p, engine.cfg, accept="application/vnd.github+json")).get("items") or repos1
+    repo = repos[min(slot, len(repos) - 1)]
     lang = repo.get("language") or "Unknown"
     stars = repo.get("stargazers_count", 0)
+    trace_note(
+        f"GitHub fresh repos (created>{since}, ★≥{min_stars}): {total:,} total; "
+        f"drew uniform offset #{idx + 1} of {cap:,} (sort={sort_field}:{sort_dir})"
+    )
     return {
         "source_id": source["id"],
         "source_name": source["name"],
@@ -1194,15 +1307,68 @@ def draw_from_wikipedia(source: dict[str, Any], engine: FilterEngine, verify: bo
     }
 
 
+_ARXIV_FEED_LOCK = threading.Lock()
+_ARXIV_FALLBACK_WEIGHTS = {
+    "cs": 620, "physics": 430, "math": 240, "eess": 95, "stat": 85, "q-bio": 45, "econ": 20, "q-fin": 18
+}
+
+
 def draw_from_arxiv(source: dict[str, Any], engine: FilterEngine, verify: bool) -> dict[str, Any]:
     scfg = engine.cfg["samplers"]["arxiv"]
     disciplines = list(source.get("disciplines") or scfg["default_disciplines"])
-    RNG.shuffle(disciplines)
-    for disc in disciplines[:2]:
-        entries = parse_feed_bytes(http_get(f"{source['url'].rstrip('/')}/{disc}", engine.cfg), engine.cfg)
-        if entries:
-            return {"source_id": source["id"], "source_name": f"arXiv Today ({disc})", "listed_by_api": True, **RNG.choice(entries)}
-    disc = disciplines[0]
+    base_rss = source["url"].rstrip("/")
+
+    if scfg.get("uniform_by_paper", True):
+        cfile = cache_dir(engine.cfg) / "arxiv_today_union_v1.json"
+        fttl = int(scfg.get("feed_cache_ttl_sec", 1800))
+        union_entries: list[dict[str, Any]] = []
+        with _ARXIV_FEED_LOCK:
+            if cfile.exists() and (time.time() - cfile.stat().st_mtime) < fttl:
+                try:
+                    union_entries = json.loads(cfile.read_text(encoding="utf-8"))
+                except Exception:
+                    union_entries = []
+
+            if not union_entries:
+                def _fetch_disc(d: str) -> tuple[str, list[dict[str, str]]]:
+                    try:
+                        return d, parse_feed_bytes(http_get(f"{base_rss}/{d}", engine.cfg, timeout=8.0), engine.cfg)
+                    except Exception:
+                        return d, []
+
+                by_url: dict[str, dict[str, Any]] = {}
+                with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(disciplines))) as ex:
+                    for disc, items in ex.map(_fetch_disc, disciplines):
+                        for it in items:
+                            u = it["url"]
+                            if u not in by_url:
+                                by_url[u] = {**it, "archives": [disc]}
+                            elif disc not in by_url[u]["archives"]:
+                                by_url[u]["archives"].append(disc)
+                union_entries = list(by_url.values())
+                if union_entries:
+                    try:
+                        write_atomic(cfile, json.dumps(union_entries, ensure_ascii=False))
+                    except OSError:
+                        pass
+
+        if union_entries:
+            picked = dict(RNG.choice(union_entries))
+            arcs = ", ".join(picked.pop("archives", ["arXiv"]))
+            trace_note(
+                f"arXiv paper-uniform draw across {len(disciplines)} archives "
+                f"({len(union_entries):,} deduplicated papers announced today)"
+            )
+            return {
+                "source_id": source["id"],
+                "source_name": f"arXiv Today ({arcs})",
+                "listed_by_api": True,
+                **picked,
+            }
+
+    # Weekend / holiday RSS quiet fallback: weight disciplines by archive volume
+    weights = [_ARXIV_FALLBACK_WEIGHTS.get(d, 50) for d in disciplines]
+    disc = RNG.choices(disciplines, weights=weights, k=1)[0]
     start = RNG.randint(0, int(scfg["fallback_max_start"]))
     api_url = (
         f"https://export.arxiv.org/api/query?search_query=cat:{disc}.*&sortBy=submittedDate"
@@ -1211,6 +1377,7 @@ def draw_from_arxiv(source: dict[str, Any], engine: FilterEngine, verify: bool) 
     entries = parse_feed_bytes(http_get(api_url, engine.cfg), engine.cfg)
     if not entries:
         raise RuntimeError("arXiv returned no entries")
+    trace_note(f"arXiv RSS empty (weekend/holiday); used volume-weighted API fallback ({disc}, start={start})")
     return {"source_id": source["id"], "source_name": f"arXiv Recent ({disc})", "listed_by_api": True, **RNG.choice(entries)}
 
 
@@ -1234,6 +1401,80 @@ def draw_from_v2ex(source: dict[str, Any], engine: FilterEngine, verify: bool) -
 
 
 _CT_LOGLIST_LOCK = threading.Lock()
+_CT_STH_LOCK = threading.Lock()
+_CT_SAN_DNS_RE = re.compile(rb"(?:\*\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+")
+
+
+def extract_ct_dns_names(blob: bytes) -> list[str]:
+    """Extracts X.509 SubjectAltName dNSName (ASN.1 [2] IMPLICIT IA5String, tag 0x82) up to 127 bytes.
+
+    Supports full 4..127-byte hostnames (including long Punycode IDN `xn--...` labels) and requires all
+    `length` bytes to match valid DNS syntax so random signature bytes never truncate into fake names.
+    """
+    names: list[str] = []
+    for m in re.finditer(rb"\x82([\x04-\x7f])", blob):
+        length = m.group(1)[0]
+        raw_d = blob[m.end() : m.end() + length]
+        if len(raw_d) == length and _CT_SAN_DNS_RE.fullmatch(raw_d):
+            d = raw_d.decode("ascii").lower().lstrip("*.")
+            names.append(d[4:] if d.startswith("www.") else d)
+    return names
+
+
+def _select_weighted_ct_log(
+    logs: list[dict[str, str]],
+    scfg: dict[str, Any],
+    cfg: dict[str, Any],
+    cdir: Path,
+) -> tuple[dict[str, str], int, int]:
+    """Selects an active CT log weighted by its Merkle `tree_size` (or effective window) for shard fairness."""
+    min_ts = int(scfg["min_tree_size"])
+    sth_ttl = int(scfg.get("sth_cache_ttl_sec", 3600))
+    sth_cache = cdir / "ct_sth_sizes_v1.json"
+    weight_by_size = bool(scfg.get("weight_logs_by_size", True))
+
+    sized_logs: list[dict[str, Any]] = []
+    with _CT_STH_LOCK:
+        if sth_cache.exists() and (time.time() - sth_cache.stat().st_mtime) < sth_ttl:
+            try:
+                sized_logs = [x for x in json.loads(sth_cache.read_text(encoding="utf-8")) if int(x.get("tree_size", 0)) >= min_ts]
+            except Exception:
+                sized_logs = []
+
+        if not sized_logs:
+            probe_pool = list(logs)
+            RNG.shuffle(probe_pool)
+            probe_subset = probe_pool[:18]
+
+            def _probe_sth(lg: dict[str, str]) -> dict[str, Any] | None:
+                try:
+                    sth = json.loads(http_get(f"{lg['url']}/ct/v1/get-sth", cfg, timeout=4.5))
+                    ts = int(sth.get("tree_size", 0))
+                    if ts >= min_ts:
+                        return {"description": lg["description"], "url": lg["url"], "tree_size": ts}
+                except Exception:
+                    return None
+                return None
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(probe_subset)))) as ex:
+                sized_logs = [r for r in ex.map(_probe_sth, probe_subset) if r is not None]
+            if sized_logs:
+                try:
+                    write_atomic(sth_cache, json.dumps(sized_logs))
+                except OSError:
+                    pass
+
+    if not sized_logs:
+        raise RuntimeError("No active Certificate Transparency log reachable")
+
+    recent_win = int(scfg.get("recent_window_leaves", 0))
+    if weight_by_size:
+        weights = [min(int(x["tree_size"]), recent_win) if recent_win > 0 else int(x["tree_size"]) for x in sized_logs]
+        chosen = RNG.choices(sized_logs, weights=weights, k=1)[0]
+    else:
+        chosen = RNG.choice(sized_logs)
+    total_certs = sum(int(x["tree_size"]) for x in sized_logs)
+    return {"description": chosen["description"], "url": chosen["url"]}, int(chosen["tree_size"]), total_certs
 
 
 def draw_from_ct_logs(source: dict[str, Any], engine: FilterEngine, verify: bool) -> dict[str, Any]:
@@ -1266,40 +1507,24 @@ def draw_from_ct_logs(source: dict[str, Any], engine: FilterEngine, verify: bool
                 pass  # the cache is an optimization; the draw goes on without it
     logs = list(logs)
 
-    RNG.shuffle(logs)
-    active_log: dict[str, str] | None = None
-    tree_size = 0
-    min_ts = int(scfg["min_tree_size"])
-    for lg in logs:
-        try:
-            sth = json.loads(http_get(f"{lg['url']}/ct/v1/get-sth", engine.cfg, timeout=5.0))
-            ts = int(sth.get("tree_size", 0))
-            if ts >= min_ts:
-                active_log, tree_size = lg, ts
-                break
-        except Exception:
-            continue
-
-    if not active_log:
-        raise RuntimeError("No active Certificate Transparency log reachable")
+    active_log, tree_size, total_certs = _select_weighted_ct_log(logs, scfg, engine.cfg, cdir)
 
     engine.ensure_upstream_lists()
-    window_low = max(0, tree_size - int(scfg["recent_window_leaves"]))
+    recent_win = int(scfg.get("recent_window_leaves", 0))
+    window_low = max(0, tree_size - recent_win) if recent_win > 0 else 0
     span = int(scfg["entries_per_slice"]) - 1
     # Raw mode needs one name, not a batch to probe: a single random slice is enough.
     n_slices = int(scfg["slices_per_draw"]) if verify else 1
-    offsets = [RNG.randint(window_low, tree_size - span - 10) for _ in range(n_slices)]
+    offsets = [RNG.randint(window_low, max(window_low, tree_size - span - 10)) for _ in range(n_slices)]
 
     def _fetch_slice(pos: int) -> list[str]:
         raw = http_get(f"{active_log['url']}/ct/v1/get-entries?start={pos}&end={pos + span}", engine.cfg, timeout=6.0)
         out: list[str] = []
         for e in json.loads(raw).get("entries", []):
             blob = base64.b64decode(e.get("leaf_input", "")) + base64.b64decode(e.get("extra_data", ""))
-            for m in re.finditer(rb"\x82([\x04-\x32])([a-z0-9*.-]{4,50})", blob):
-                d = m.group(2)[: m.group(1)[0]].decode("ascii", "ignore").lower().lstrip("*.")
-                if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", d) and engine.is_clean_domain(d, use_upstream=False):
-                    apex = d[4:] if d.startswith("www.") else d
-                    out.append(apex)
+            for d in extract_ct_dns_names(blob):
+                if engine.is_clean_domain(d, use_upstream=False):
+                    out.append(d)
         return out
 
     def _safe_slice(pos: int) -> list[str] | None:
@@ -1349,8 +1574,9 @@ def draw_from_ct_logs(source: dict[str, Any], engine: FilterEngine, verify: bool
 
     batch_n = int(scfg["probe_batch_size"])
     trace_note(
-        f"CT: {len(offsets)} random slices of {active_log['description']} → {hostnames_seen} hostnames from "
-        f"{len(candidates)} distinct sites (one candidate per site); probing {min(batch_n, len(candidates))}"
+        f"CT (size-weighted across {total_certs:,} total certs): {len(offsets)} full-tree slices of "
+        f"{active_log['description']} ({tree_size:,} leaves) → {hostnames_seen} hostnames from "
+        f"{len(candidates)} distinct sites (one ticket per site); probing {min(batch_n, len(candidates))}"
     )
     hit = engine.first_verified_batch([f"https://{d}/" for d in candidates[:batch_n]])
     if not hit:
@@ -1369,7 +1595,7 @@ def draw_from_ct_logs(source: dict[str, Any], engine: FilterEngine, verify: bool
 _TRANCO_LOCK = threading.Lock()
 
 
-def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool) -> dict[str, Any]:
+def load_tranco_pool(source: dict[str, Any], engine: FilterEngine) -> list[tuple[int, str]]:
     scfg = engine.cfg["samplers"]["tranco_roulette"]
     r_min, r_max = int(scfg["rank_min"]), int(scfg["rank_max"])
     dl_limit = max(r_max, int(scfg["download_limit"]))
@@ -1380,7 +1606,7 @@ def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool)
     ttl = int(engine.cfg["cache"]["ttl_sec"])
 
     pool: list[tuple[int, str]] = []
-    # One build at a time: concurrent picks would otherwise each download and filter the 200k list.
+    # One build at a time: concurrent picks would otherwise each download and filter the 1M list.
     with _TRANCO_LOCK:
         if cache_file.exists() and (time.time() - cache_file.stat().st_mtime) < ttl:
             for ln in cache_file.read_text(encoding="utf-8", errors="ignore").splitlines():
@@ -1390,9 +1616,9 @@ def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool)
 
         if not pool:
             engine.ensure_upstream_lists()
-            meta = json.loads(http_get(source["url"], engine.cfg, timeout=8.0))
+            meta = json.loads(http_get(source["url"], engine.cfg, timeout=10.0))
             dl_prefix = meta["download"].rsplit("/", 1)[0]
-            raw_csv = http_get(f"{dl_prefix}/{dl_limit}", engine.cfg, timeout=15.0).decode("utf-8", errors="ignore")
+            raw_csv = http_get(f"{dl_prefix}/{dl_limit}", engine.cfg, timeout=30.0).decode("utf-8", errors="ignore")
             lines_to_save: list[str] = []
             for ln in raw_csv.splitlines():
                 rk_s, sep, dom = ln.strip().partition(",")
@@ -1403,7 +1629,13 @@ def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool)
                     pool.append((rk, dom))
                     lines_to_save.append(f"{rk},{dom}")
             write_atomic(cache_file, "\n".join(lines_to_save))
+    return pool
 
+
+def draw_from_tranco(source: dict[str, Any], engine: FilterEngine, verify: bool) -> dict[str, Any]:
+    scfg = engine.cfg["samplers"]["tranco_roulette"]
+    r_min, r_max = int(scfg["rank_min"]), int(scfg["rank_max"])
+    pool = load_tranco_pool(source, engine)
     if not pool:
         raise RuntimeError("Tranco pool is empty")
     if not verify:
@@ -1450,10 +1682,13 @@ HANDLERS = {
     "v2ex": draw_from_v2ex,
     "ct_log_roulette": draw_from_ct_logs,
     "tranco_roulette": draw_from_tranco,
+    **TOKEN_HANDLERS,
+    **SAMPLERS_V2_HANDLERS,
 }
 
 
 def draw_one_from_pool(pool_key: str, pool_cfg: dict[str, Any], engine: FilterEngine, verify_mode: str) -> dict[str, Any]:
+    engine.verify_mode = verify_mode
     sources = list(pool_cfg.get("sources") or [])
     RNG.shuffle(sources)
     auto_types = set(engine.cfg["samplers"].get("auto_verify_types", []))
@@ -1468,7 +1703,7 @@ def draw_one_from_pool(pool_key: str, pool_cfg: dict[str, Any], engine: FilterEn
             continue
         if verify_mode == "raw":
             do_verify = False
-        elif stype in ("ct_log_roulette", "tranco_roulette"):
+        elif stype in ("ct_log_roulette", "tranco_roulette", "indieweb_random_walk"):
             do_verify = True
         elif verify_mode == "always":
             do_verify = True
@@ -1607,13 +1842,70 @@ def main() -> int:
     parser.add_argument("--dump-config", action="store_true", help="Print effective merged configuration and exit")
     parser.add_argument("--list-pools", action="store_true", help="List available pools and sources")
     parser.add_argument("--json", action="store_true", help="Output structured JSON")
-    parser.add_argument("--raw", action="store_true", help="Pure draw: pick from the pools and fetch none of the picked pages. Writes the pool to a file (see --out), up to 200 picks")
+    parser.add_argument("--raw", action="store_true", help="Pure draw: pick from the pools and fetch none of the picked pages. Writes the pool to a file (see --out), up to 500 picks")
     parser.add_argument("--out", metavar="FILE", default=None, help="Write the picks to FILE as JSON Lines and print only a summary (default with --raw: a file in the cache dir)")
     parser.add_argument("--read", metavar="URL", default=None, help="Read one page as text through the guarded fetcher and exit")
     parser.add_argument("--max-chars", type=int, default=6000, help="Max characters of page text for --read (default: 6000)")
+    parser.add_argument(
+        "--tokens",
+        type=int,
+        metavar="N",
+        default=0,
+        help="Pure BPE token-table synthesis mode: draw N CSPRNG token combinations from the 200k multilingual vocabulary and exit",
+    )
+    parser.add_argument("--arity", type=int, default=2, help="Tokens per combination for --tokens (default: 2, max: 8)")
+    parser.add_argument(
+        "--token-scope",
+        choices=["all", "words", "raw_id"],
+        default="all",
+        help="Vocabulary slice for --tokens: 'all' (printable deduplicated tokens, default), 'words' (standalone words & CJK morphemes), or 'raw_id' (all 200k raw BPE IDs)",
+    )
+    parser.add_argument(
+        "--token-balance",
+        choices=["uniform_token", "uniform_script"],
+        default="uniform_token",
+        help="Fairness mode for --tokens: 'uniform_token' (1/|V| per token, default) or 'uniform_script' (equal weight per writing script)",
+    )
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    if args.tokens > 0:
+        engine = FilterEngine(cfg)
+        payload = roll_pure_tokens(
+            engine,
+            RNG,
+            count=args.tokens,
+            arity=args.arity,
+            scope=args.token_scope,
+            balance=args.token_balance,
+        )
+        payload["entropy"] = "secrets.SystemRandom (OS CSPRNG)"
+        payload["warnings"] = list(engine.warnings)
+        if args.out:
+            out_p = Path(args.out).expanduser().resolve()
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            lines = [json.dumps(c, ensure_ascii=False) for c in payload["combinations"]]
+            write_atomic(out_p, "\n".join(lines) + ("\n" if lines else ""))
+            payload["file"] = str(out_p)
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        print(
+            f"🧬 BPE Token Combinator — {payload['count']} × {payload['arity']}-tuple(s) "
+            f"(CSPRNG · {payload['encoding']} · scope={payload['scope']} · "
+            f"{payload['vocab_size']:,} tokens across {payload['distinct_scripts']} scripts · "
+            f"balance={payload['balance']})\n"
+        )
+        if args.out:
+            print(f"File: {payload['file']}\n")
+        for c in payload["combinations"]:
+            parts = "  ×  ".join(
+                f"**{strip_ctrl(t['token'])}** (`#{t['token_id']}` · {t['script']})" for t in c["tokens"]
+            )
+            print(f"{c['n']}. {parts}")
+        for w in payload["warnings"]:
+            print(f"\n⚠️ {w}")
+        return 0
     if args.read:
         try:
             page = read_page(args.read, cfg, max(200, args.max_chars))
@@ -1664,7 +1956,8 @@ def main() -> int:
 
     engine = FilterEngine(cfg)
     verify_mode = "raw" if args.raw else ("always" if args.verify else ("never" if args.no_verify else "auto"))
-    max_count = 200 if args.raw else 15
+    engine.verify_mode = verify_mode
+    max_count = 500 if args.raw else 30
     count = max(1, min(args.count, max_count))
     run_notes: list[str] = []
     if count != args.count:
